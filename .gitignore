@@ -1,0 +1,21 @@
+# The challenge data stays on your machine. Never commit it.
+data/
+*.zip
+usage.jsonl
+output.json
+out*.json
+.env
+__pycache__/
+*.pyc
+
+# LLM response cache and debug dumps contain message text
+.cache/
+debug/
+
+# Raw AI session exports may contain message text: redact before committing
+ai-logs/raw/
+*.jsonl
+!example/*.jsonl
+
+# Personal working notes, not part of the submission
+plan/
