@@ -7,7 +7,18 @@
     "A group is a client group when one segment is only an org alias and another segment is left over as a brand.",
     "A segment that contains any work_internal or community cue word (group_names.json) is never a brand.",
     "alias_stopwords: never used as an org alias on their own (first-token aliases like 'the', 'india').",
-    "generic_brand_words: a leftover segment made only of these words is not a brand."
+    "generic_brand_words: a leftover segment made only of these words is not a brand.",
+    "--- organisations (coldstart/orgs.py, plan 4.2) ---",
+    "company_words: a group name '<Name> <word>' ('Kestrel operations') makes <Name> a company of its own,",
+    "  when <Name> is not one of ME's org aliases or a client brand. Matched at the end of the name.",
+    "community_token_stopwords: ignored when a community group's name is cut down to its distinctive tokens",
+    "  ('Vexor Makers Community' -> makers). A community group sharing such a token with a community group that",
+    "  carries ME's org alias joins that org.",
+    "places: the non-company organisations, one entry per schema type. always = created without evidence",
+    "  (Home). The others are created only when a group name or a staff member's own name matches, and are",
+    "  dropped again if nothing ends up tied or linked to them.",
+    "  group_types: group types always tied to it. group_cues / group_patterns: matched on group names,",
+    "  never on family or friends groups. person_cues: matched on a staff member's own names."
   ],
   "separators": "\\s*(?::|<>|<->|<=>|\\|\\||\\||\\s[x×]\\s|×|\\s[-–—]\\s|\\s/\\s|\\s\\+\\s)\\s*",
   "service_words": ["ad targeting", "ads", "ad", "advertising", "marketing", "smm", "seo", "sem", "social media",
@@ -17,5 +28,27 @@
   "alias_stopwords": ["the", "india", "indian", "group", "company", "co", "pvt", "ltd", "private", "limited",
                       "llp", "inc", "labs", "studio", "studios", "global", "solutions", "services", "tech",
                       "media", "digital", "home", "my", "new"],
-  "generic_brand_words": ["new", "old", "official", "main", "general", "updates", "update", "info", "1", "2", "3"]
+  "generic_brand_words": ["new", "old", "official", "main", "general", "updates", "update", "info", "1", "2", "3"],
+  "company_words": ["operations", "ops", "team", "core team", "internal", "finance", "accounts", "hr",
+                    "management", "admin"],
+  "community_token_stopwords": ["the", "and", "for", "of", "official", "group", "chat", "members", "india"],
+  "places": {
+    "residence": {"name": "Home", "side": "home", "role": "owner", "always": true,
+                  "group_types": ["home_ops"], "group_cues": [], "group_patterns": [],
+                  "person_cues": ["home", "ghar"]},
+    "workspace": {"name": "Office", "side": "work", "role": "owner",
+                  "group_types": [], "group_cues": ["office", "co-work", "cowork", "coworking", "workspace"],
+                  "group_patterns": [], "person_cues": ["office"]},
+    "vacation home": {"name": "Holiday home", "side": "home", "role": "owner",
+                      "group_types": [], "group_cues": ["farmhouse", "farm house", "farm", "villa", "beach house", "cottage"],
+                      "group_patterns": [], "person_cues": ["farmhouse", "farm house", "farm", "villa", "beach house", "cottage"]},
+    "society": {"name": "Society", "side": "home", "role": "resident",
+                "group_types": [], "group_cues": ["society", "rwa", "residents", "residents association", "apartment owners"],
+                "group_patterns": [], "person_cues": ["society"]},
+    "school": {"name": "School", "side": "home", "role": "parent",
+               "group_types": [], "group_cues": ["pta"],
+               "group_patterns": ["\\b(?:class|grade|std)\\s*\\d+\\b.*\\bparents?\\b", "\\bschool\\b.*\\bparents?\\b",
+                                  "\\bparents?\\b.*\\bschool\\b"],
+               "person_cues": []}
+  }
 }

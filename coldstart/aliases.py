@@ -3,6 +3,8 @@
 From a seed name such as "QuillMarkPro" or "Brightside Design":
   - the folded name                         quillmarkpro, brightside design
   - the name with spaces removed            brightsidedesign
+  - CamelCase split into words, >= 3 parts  quill mark pro (a contact saved as "Ravi Quill Mark Pro";
+                                            2 parts are skipped: "BlueSky" -> "blue sky" is a phrase)
   - initials of CamelCase / multi-word      qmp, bd (only if >= 3 letters, or the name is 2 words)
   - the first token, if distinctive         brightside (>= 4 letters, not in alias_stopwords)
   - the part before a domain suffix         quillmark.io -> quillmark
@@ -28,6 +30,8 @@ def for_name(name):
     if len(words) > 1:
         out.append(text.fold("".join(words)))
     parts = [p for w in words for p in ([w] if w.isupper() else _CAMEL.findall(w))]
+    if len(words) == 1 and len(parts) >= 3:
+        out.append(text.fold(" ".join(parts)))
     initials = "".join(p[0] for p in parts if p[0].isalpha()).lower()
     if len(initials) >= 3 or (len(initials) == 2 and len(words) == 2):
         out.append(initials)

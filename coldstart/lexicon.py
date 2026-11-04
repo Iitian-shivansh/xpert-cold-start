@@ -111,10 +111,44 @@ def _v_person_cues(path, d):
             _fail(path, t, "unknown group type")
 
 
+ORG_TYPES = ("company", "residence", "vacation home", "workspace", "society", "school", "other")
+ORG_SIDES = ("home", "work")
+ORG_ROLES = ("owner", "partner", "helper", "resident", "parent", "member", "other")
+
+
 def _v_org_names(path, d):
-    for k in ("service_words", "alias_stopwords", "generic_brand_words"):
+    for k in ("service_words", "alias_stopwords", "generic_brand_words", "company_words",
+              "community_token_stopwords"):
         _str_list(path, k, d.get(k, []))
     _regexes(path, "separators", [d.get("separators", ":")])
+    places = d.get("places", {})
+    if not isinstance(places, dict):
+        _fail(path, "places", "must map an organisation type to its settings")
+    for t, spec in places.items():
+        key = "places." + t
+        if t not in ORG_TYPES or t == "company":
+            _fail(path, key, "unknown place type (allowed: %s)" % ", ".join(x for x in ORG_TYPES if x != "company"))
+        if not isinstance(spec, dict):
+            _fail(path, key, "must be an object")
+        allowed = ("name", "side", "role", "always", "group_types", "group_cues", "group_patterns", "person_cues")
+        for k in spec:
+            if k not in allowed:
+                _fail(path, key + "." + k, "unknown key (allowed: %s)" % ", ".join(allowed))
+        if not isinstance(spec.get("name"), str) or not spec["name"].strip():
+            _fail(path, key + ".name", "must be a non-empty string")
+        if spec.get("side") not in ORG_SIDES:
+            _fail(path, key + ".side", "must be one of %s" % ", ".join(ORG_SIDES))
+        if spec.get("role") not in ORG_ROLES:
+            _fail(path, key + ".role", "must be one of %s" % ", ".join(ORG_ROLES))
+        if not isinstance(spec.get("always", False), bool):
+            _fail(path, key + ".always", "must be true or false")
+        _str_list(path, key + ".group_types", spec.get("group_types", []))
+        for gt in spec.get("group_types", []):
+            if gt not in GROUP_TYPES:
+                _fail(path, key + ".group_types", "unknown group type %r" % gt)
+        _str_list(path, key + ".group_cues", spec.get("group_cues", []))
+        _str_list(path, key + ".person_cues", spec.get("person_cues", []))
+        _regexes(path, key + ".group_patterns", spec.get("group_patterns", []))
 
 
 _VALIDATE = {"group_names": _v_group_names, "person_cues": _v_person_cues, "org_names": _v_org_names}

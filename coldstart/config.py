@@ -45,3 +45,19 @@ GT_PROPAGATE_TYPES = ("family", "friends", "work_internal", "work_client", "home
 # from members (surname, seed, contact cues, pass 2) are multiplied by this. "7A & 5B" with two
 # family members in it is about running the house.
 GT_HOME_NAME_FAMILY_FACTOR = 0.5
+
+# --- organisations and chat ties (coldstart/orgs.py, plan 4.2 / 4.4) ------------
+# A work_internal group without an org alias joins the company whose work groups share the most
+# members with it, if it shares at least this many and this share of its members.
+ORG_OVERLAP_MIN_MEMBERS = 2
+ORG_OVERLAP_MIN_SHARE = 0.3
+# A community group with no alias joins an org's community family when it shares a distinctive name
+# token with one of that org's alias-carrying community groups, or at least this many members with a
+# community group already in the family (repeated until nothing changes).
+ORG_COMMUNITY_MIN_SHARED = 1
+ORG_TOKEN_MIN_LEN = 3           # distinctive tokens are at least this long and contain a letter
+# A company found from '<Name> operations': ME's share of its messages below this -> role helper.
+ORG_HELPER_ME_SHARE = 0.2
+# Circles that get a link (plan 4.2 step 6). Clients, vendors and everyone else get none.
+ORG_RUNS_CIRCLES = ("colleague", "partner")
+ORG_SUPPORTS_CIRCLES = ("staff",)
