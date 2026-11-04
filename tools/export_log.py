@@ -15,7 +15,8 @@ as M01234, P13, C05, O7 are kept. Things it can't decide on are printed as
 WARN lines for a manual look before committing.
 
 The raw .jsonl is copied to ai-logs/raw/ (gitignored). Session ids listed in
-ai-logs/raw/.exclude (one per line, # comments) are never picked or exported.
+ai-logs/raw/.exclude (one per line, # comments) are never picked or exported. Words in
+ai-logs/raw/.force-redact (same format) are always redacted, even common words.
 Stdlib only.
 """
 import argparse
@@ -30,6 +31,7 @@ ROOT = Path(__file__).resolve().parent.parent
 LOGS = ROOT / "ai-logs"
 RAW = LOGS / "raw"
 EXCLUDE = RAW / ".exclude"
+FORCE = RAW / ".force-redact"
 DATA = ROOT / "data"
 DEFAULT_SESSIONS = Path.home() / ".claude-vscode" / "projects" / (
     "c--Hackathons-Xpert-Lab-Challenge-xpert-cold-start-starter-cold-start")
@@ -103,6 +105,7 @@ class Redactor:
         self.exact = set()        # urls, emails
         self.digits = set()
         self.files = []
+        self.forced = set()       # from ai-logs/raw/.force-redact
 
     # ---- loading ----------------------------------------------------------
     def load(self, data_dir):
@@ -124,6 +127,19 @@ class Redactor:
                         self._walk(json.load(f), None)
             except (OSError, ValueError) as e:
                 warn(f"could not read {p.relative_to(ROOT)}: {e}")
+        return self.load_forced(FORCE)
+
+    def load_forced(self, path):
+        """Words or phrases that are always redacted, even common ones like a name that is also a
+        season. One per line, # comments. The file lives in ai-logs/raw/ because it holds data names."""
+        self.forced = set()
+        if path.exists():
+            for line in path.read_text(encoding="utf-8").splitlines():
+                w = line.split("#", 1)[0].strip().lower()
+                if w:
+                    self.forced.add(w)
+        self.names |= self.forced
+        self.skipped_tokens -= self.forced
         return self
 
     def _walk(self, obj, key):
@@ -211,7 +227,7 @@ class Redactor:
         return (f"{len(self.files)} data files: {len(self.names)} names, "
                 f"{len(self.name_tokens)} name words, {len(self.shingles)} body shingles, "
                 f"{len(self.short)} short bodies, {len(self.amounts)} amounts, "
-                f"{len(self.exact)} urls/emails")
+                f"{len(self.exact)} urls/emails, {len(self.forced)} forced")
 
     # ---- applying ---------------------------------------------------------
     def redact(self, text, where, stats):
