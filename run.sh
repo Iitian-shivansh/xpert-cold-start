@@ -6,4 +6,8 @@ if [ "$#" -ne 2 ]; then
   echo "usage: ./run.sh <input_dir> <output.json>" >&2
   exit 2
 fi
-python3 "$(dirname "$0")/solution.py" "$1" "$2"
+# Put the repo root on the import path so `-m coldstart` works from any cwd,
+# while relative <input_dir>/<output.json> paths stay relative to the caller's cwd.
+ROOT="$(cd "$(dirname "$0")" && pwd)"
+export PYTHONPATH="$ROOT${PYTHONPATH:+:$PYTHONPATH}"
+exec python3 -m coldstart "$1" "$2"
