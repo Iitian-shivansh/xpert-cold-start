@@ -46,7 +46,7 @@ def build(chats, messages, seed):
 
     # Loops last, guarded on their own: a failure here must not cost the rule stages.
     try:
-        loops, report = extract.run(c, circles.circle_map(decisions), start=t0)
+        loops, report = extract.run(c, circles.circle_map(decisions), start=t0, types=types)
         print(extract.format_report(report), file=sys.stderr)
     except Exception:
         print("loops: extraction crashed, writing no loops", file=sys.stderr)

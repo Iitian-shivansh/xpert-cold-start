@@ -11,11 +11,11 @@ What is checked here, so the output never points at something the model wasn't g
     it is dropped (null);
   - owner must be ME or a participant of the chat (else the loop is dropped);
   - chat_id comes from the source message, never from the model; due comes from our timeparse on the
-    model's due_text, never from a date the model computed;
-  - the same source_msg twice (overlapping pieces of a long chat) keeps the first.
-Status and help are the model's for now. The asymmetric status/help policies (4.5 f-g), dedupe by
-title (4.5 e) and the no-LLM fallback (4.5 h) come later; until then a chunk that fails or misses the
-deadline yields no loops.
+    model's due_text, never from a date the model computed, and only when due_text is really in that
+    chat's lines of the chunk (else both are dropped).
+Then coldstart/loops/verify.py runs the deterministic rules of plan 4.5 e (group owner, source choice,
+dedupe). Status and help are the model's for now. The asymmetric status/help policies (4.5 f-g) and the
+no-LLM fallback (4.5 h) come later; until then a chunk that fails or misses the deadline yields no loops.
 
 Env (dev only): COLDSTART_LOOP_CHATS=C01,C05 sends only those chats; COLDSTART_LOOP_MAX_CHUNKS=N sends
 only the first N chunks. CLI: python -m coldstart.loops.extract data/dev --dry-run [--dump N]
@@ -29,10 +29,11 @@ import time
 from datetime import datetime, time as dtime, timedelta
 from pathlib import Path
 
-from .. import config, timeparse
+from .. import config, text, timeparse
 from ..llm_client import Client, DeadlineReached, LLMError, StopCalls
 from . import candidates as cand_mod
 from . import chunks as chunk_mod
+from . import verify as rules
 from . import window
 
 PROMPT_PATH = Path(__file__).resolve().parent.parent / "prompts" / "loops_extract.md"
@@ -115,6 +116,18 @@ def _conf(v):
     return max(0.0, min(1.0, f))
 
 
+def _said_in_chat(c, chunk, chat_id, phrase):
+    """Is `phrase` (folded, spaces squeezed) in a line of this chat shown in the chunk? The model must quote."""
+    p = " ".join(text.fold(phrase).split())
+    if not p:
+        return False
+    for i in chunk.ids:
+        m = c.by_id.get(i)
+        if m is not None and m.chat_id == chat_id and p in " ".join(m.low.split()):
+            return True
+    return False
+
+
 def verify(c, raw, chunk, start_ts, stats):
     """Raw model loops of one chunk -> checked loop dicts (internal shape). Counts drops in `stats`."""
     shown = set(chunk.ids)
@@ -150,16 +163,20 @@ def verify(c, raw, chunk, start_ts, stats):
                            and (c.by_id[closed].ts, closed) > (m.ts, src)):
             stats["closed_by_removed"] += 1
             closed = None
-        due_text = r.get("due_text") if isinstance(r.get("due_text"), str) else None
+        due_text = r.get("due_text") if isinstance(r.get("due_text"), str) and r.get("due_text").strip() else None
+        if due_text and not _said_in_chat(c, chunk, m.chat_id, due_text):
+            stats["due_text_not_found"] = stats.get("due_text_not_found", 0) + 1
+            due_text = None
         due = timeparse.resolve(due_text, m.ts) if due_text else None
         out.append({
             "source_msg": src, "chat_id": m.chat_id, "ts": m.ts, "type": typ, "owner": owner, "title": title,
             "due_text": due_text, "due": due.isoformat() if due else None, "status": status,
             "closed_by": closed if status != "open" else None, "status_conf": _conf(r.get("status_conf")),
             "help": r.get("help") if r.get("help") in ACTIONS else None, "help_conf": _conf(r.get("help_conf")),
+            "loop_conf": _conf(r.get("loop_conf")),
             "next_step": r.get("next_step") if isinstance(r.get("next_step"), str) else None,
             "needs_yes": r.get("needs_yes") if isinstance(r.get("needs_yes"), bool) else None,
-            "chunk": chunk.index,
+            "chunk": chunk.index, "marked": src in chunk.candidate_ids,
         })
     return out
 
@@ -199,16 +216,16 @@ def _subset_env():
     return chats or None, max_chunks or None
 
 
-def plan(c, circles, chats=None, max_chunks=None):
+def plan(c, circles, chats=None, max_chunks=None, types=None):
     """(candidates sent, chunks) without calling anything."""
-    cands = [x for x in cand_mod.find(c) if config.LOOP_EMIT_OCCASIONS or x.scope != "group:occasion"]
-    chs = chunk_mod.build(c, cands, circles, chats=chats)
+    cands = [x for x in cand_mod.find(c, types=types) if config.LOOP_EMIT_OCCASIONS or x.scope != "group:occasion"]
+    chs = chunk_mod.build(c, cands, circles, chats=chats, types=types)
     if max_chunks:
         chs = chs[:max_chunks]
     return cands, chs
 
 
-def run(c, circles, client=None, start=None):
+def run(c, circles, client=None, start=None, types=None):
     """Loops for the output, and a report dict (counts, tokens, prompt version). Never raises."""
     t0 = time.time()
     report = {"prompt_version": None, "chunks": 0, "chunks_ok": 0, "chunks_failed": 0, "loops": 0}
@@ -219,7 +236,7 @@ def run(c, circles, client=None, start=None):
     chats, max_chunks = _subset_env()
     if chats or max_chunks:
         _log("subset run: chats=%s max_chunks=%s" % (",".join(sorted(chats)) if chats else "all", max_chunks or "all"))
-    cands, chs = plan(c, circles, chats, max_chunks)
+    cands, chs = plan(c, circles, chats, max_chunks, types)
     report.update(chunks=len(chs), candidates=len({i for x in chs for i in x.candidate_ids}),
                   est_tokens=sum(x.est_tokens for x in chs))
     if client is None:
@@ -235,8 +252,10 @@ def run(c, circles, client=None, start=None):
 
     results = client.map(one, chs)
     stats = {k: 0 for k in ("dropped_unknown_source", "dropped_before_window", "dropped_occasion", "dropped_bad_owner",
-                            "dropped_no_title", "closed_by_removed", "duplicate_source", "raw_loops")}
-    loops, seen = [], set()
+                            "dropped_no_title", "closed_by_removed", "duplicate_source", "raw_loops",
+                            "dropped_group_other_owner", "dropped_low_conf", "dropped_unmarked_source", "dropped_me_asked_other",
+                            "source_moved", "merged_same_task", "due_text_not_found")}
+    loops = []
     for ch, res in zip(chs, results):
         if isinstance(res, Exception):
             report["chunks_failed"] += 1
@@ -247,13 +266,8 @@ def run(c, circles, client=None, start=None):
         if res.finish_reason == "length":
             _log("%s hit max_tokens: the reply may be cut short" % ch.key)
         stats["raw_loops"] += len(res.parsed)
-        for x in verify(c, res.parsed, ch, start_ts, stats):
-            if x["source_msg"] in seen:
-                stats["duplicate_source"] += 1
-                continue
-            seen.add(x["source_msg"])
-            loops.append(x)
-    loops.sort(key=lambda x: (x["ts"], x["source_msg"]))
+        loops.extend(verify(c, res.parsed, ch, start_ts, stats))
+    loops = rules.apply(c, loops, types, start_ts, stats)
     report.update(stats)
     report["loops"] = len(loops)
     report["llm"] = client.summary()
@@ -279,10 +293,15 @@ def format_report(r):
             lines.append("calls stopped: " + u["stopped"])
     if "raw_loops" in r:
         lines.append("loops: %d from the model -> %d kept; dropped: unknown source %d, before window %d, occasion %d, "
-                     "bad owner %d, no title %d, duplicate source %d; closed_by removed %d"
+                     "bad owner %d, no title %d, duplicate source %d; closed_by removed %d; due_text not in chat %d"
                      % (r["raw_loops"], r["loops"], r["dropped_unknown_source"], r["dropped_before_window"],
                         r["dropped_occasion"], r["dropped_bad_owner"], r["dropped_no_title"], r["duplicate_source"],
-                        r["closed_by_removed"]))
+                        r["closed_by_removed"], r.get("due_text_not_found", 0)))
+        lines.append("rules: dropped %d group loops owned by others, %d below loop_conf, %d unmarked sources, "
+                     "%d ME-asked-other; "
+                     "moved %d sources; merged %d same-task loops"
+                     % (r.get("dropped_group_other_owner", 0), r.get("dropped_low_conf", 0), r.get("dropped_unmarked_source", 0),
+                        r.get("dropped_me_asked_other", 0), r.get("source_moved", 0), r.get("merged_same_task", 0)))
     return "\n".join(lines)
 
 
@@ -301,10 +320,11 @@ def main(argv=None):
 
     c = build_corpus(*load_input(args.input_dir))
     d = contacts.build_dossiers(c)
-    cm = circles_mod.circle_map(circles_mod.build(c, d, contacts.type_groups(c, d)))
+    types = contacts.type_groups(c, d)
+    cm = circles_mod.circle_map(circles_mod.build(c, d, types))
     prompt = load_prompt()
     chats, max_chunks = _subset_env()
-    cands, chs = plan(c, cm, chats, max_chunks)
+    cands, chs = plan(c, cm, chats, max_chunks, types)
     fixed = sum(chunk_mod.est_tokens(prompt[k]) for k in ("system", "example_input", "example_output"))
     print("prompt %s: instructions + example ~%d tokens per request" % (prompt["version"], fixed))
     print("%d candidates -> %d chunks (= requests), %d lines; est. transcript tokens per chunk: %s"
@@ -319,7 +339,7 @@ def main(argv=None):
             print("wrote", out)
     if args.dry_run or args.dump:
         return 0
-    loops, rep = run(c, cm)
+    loops, rep = run(c, cm, types=types)
     print(format_report(rep))
     print("%d loops" % len(loops))
     return 0

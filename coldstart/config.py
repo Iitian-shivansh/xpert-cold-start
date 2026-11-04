@@ -106,18 +106,46 @@ LOOP_FORWARD_MIN_CHARS = 600       # someone else's message this long with a URL
 LOOP_TURN_CUES = False             # a message takes the cues of the other messages in its turn. Off: on dev
                                    # +1 loop for +140..330 candidates, and that chat is reached anyway
 LOOP_OCCASIONS = True              # first birthday/anniversary wish per in-scope group per day is a candidate (D7)
+LOOP_SILENT_FAMILY_GROUPS = True   # family-typed groups where ME never writes are in scope (all cue messages).
+                                   # On (D9): dev +10 candidates, 0 extra requests; the hand-labelled example has
+                                   # loops in such a group
 
 # --- open loops: chunks (coldstart/loops/chunks.py, plan 4.5 c) --------------------
 # Free models limit requests, not tokens: few, big chunks centred on candidates, several chats each.
 LOOP_CTX_BEFORE = 4                # messages of context before each candidate (may reach before the cutoff)
 LOOP_CTX_AFTER = 8                 # messages after it, so the model can see whether it closed
 LOOP_SPAN_MERGE_GAP = 3            # spans this few messages apart merge into one
-LOOP_CHUNK_TOKENS = 7000           # transcript tokens per request (instructions and examples come on top)
+LOOP_CHUNK_TOKENS = 9000           # transcript tokens per request (instructions and examples come on top). 7000 in
+                                   # loops-v1, when the estimate below was 3.2 chars/token: same real size, ~10 requests
 LOOP_LINE_MAX_CHARS = 280          # longer bodies are cut
-LOOP_CHARS_PER_TOKEN = 3.2         # for budgeting only; calibrated against the API's prompt_tokens
+LOOP_CHARS_PER_TOKEN = 2.5         # for budgeting only; calibrated against the API's prompt_tokens (S7 run:
+                                   # 3.2 was ~29% low on this Hinglish/emoji mix)
+LOOP_HEADER_GROUP_TYPE = True      # chat headers name the group's type from Stage 3 ("family", "work team")
 LOOP_EMIT_OCCASIONS = False        # birthday/anniversary wish candidates are sent (and output) only when on.
                                    # Off: the hidden key is hand-labelled; dev's wish loops are automated
 LOOP_MAX_TOKENS = 8000             # completion budget per chunk (room for a reasoning model's thinking)
+
+# --- open loops: deterministic rules on the model's loops (coldstart/loops/verify.py, plan 4.5 e) ------
+# Each is measured on cached replies with eval/loops_lab.py (D9).
+LOOP_DROP_GROUP_OTHER_OWNER = True # in a big non-family group, drop loops owned by someone other than ME
+LOOP_GROUP_OTHER_OWNER_MIN_SIZE = 5  # "big" = this many participants incl. ME. Smaller: the hand-labelled
+                                   # example keeps a colleague's promise in a 3-person team group
+LOOP_MIN_CONF = None               # drop loops whose loop_conf (loops-v2) is below this; None = off
+LOOP_REQUIRE_MARKED_SOURCE = False # drop loops whose source (as the model chose it) is not a '*' candidate.
+                                   # Off: dev 11 FP / 0 TP, but the hand-labelled example has an implicit ask
+                                   # with no cue word ("gas is about to run out")
+LOOP_DROP_ME_ASKED_OTHER = False   # drop loops owned by someone else whose source ME wrote. Off: dev +, but the
+                                   # hand-labelled example has one (ME asks, the other person owes it)
+LOOP_SOURCE_CHOICE = "request"     # ask + ME's acceptance: "request" -> the ask when someone else asked, ME's
+                                   # message when ME volunteered; "commitment" -> ME's acceptance; None -> model's
+LOOP_PAIR_MSGS = 4                 # an ask and ME's acceptance are at most this many messages apart ...
+LOOP_PAIR_S = 12 * 3600            # ... and this many seconds
+LOOP_ACCEPT_MAX_WORDS = 6          # ME's acceptance is a bare ack or this short; longer = ME volunteering
+LOOP_DEDUPE_HOURS = 48             # same chat + same owner + similar title within this many hours = one task
+LOOP_DEDUPE_TITLE_OVERLAP = 0.6    # overlap coefficient of title words (names and filler words removed)
+LOOP_DEDUPE_MIN_SHARED = 2         # ... and at least this many shared words (v2 run: "Dev" alone merged two tasks)
+LOOP_BURST_S = 0                   # loops with the same chat, owner and type whose sources are this close in time ...
+LOOP_BURST_MSGS = 3                # ... and in messages are one task (0 = off)
 
 # --- LLM client (coldstart/llm_client.py) -----------------------------------------
 # run.sh must finish in 30 minutes. No call starts after LLM_DEADLINE_S from the pipeline's start; a call

@@ -17,7 +17,7 @@ One line per message, under a day header:
     *M01234|14:57|P13|Pls pay 1200 by friday
 The '*' marks a candidate. Bodies are cleaned, URLs become <url>, digit @handles become @ME / @P13 when
 they are known, and long bodies are cut to LOOP_LINE_MAX_CHARS. Each chat block starts with a header
-(chat id, 1:1 or group size, name) and the people who speak in it with their circle from Stage 3.
+(chat id, 1:1 or group size and type, name) and the people who speak in it with their circle from Stage 3.
 """
 import re
 from dataclasses import dataclass, field
@@ -87,11 +87,18 @@ def _render(c, ms, cand):
     return out
 
 
-def _header(c, cid, ms, circles):
+GROUP_TYPE_LABELS = {"family": "family", "friends": "friends", "work_internal": "work team",
+                     "work_client": "work, with a client", "home_ops": "household staff", "community": "community"}
+
+
+def _header(c, cid, ms, circles, types=None):
     ch = c.chats[cid]
     others = [p for p in ch.participants if p != "ME"]
     if ch.is_group and len(ch.participants) > config.LOOP_DIRECT_MAX_PARTICIPANTS:
         kind = "group of %d" % len(ch.participants)
+        label = GROUP_TYPE_LABELS.get(getattr((types or {}).get(cid), "type", None))
+        if config.LOOP_HEADER_GROUP_TYPE and label:
+            kind += ", " + label
     else:
         kind = "1:1"
     name = (ch.name_clean or "").replace('"', "'")
@@ -162,8 +169,9 @@ def _pieces(c, cid, ms, spans, cand, circles):
     return out
 
 
-def build(c, candidates, circles=None, chats=None):
-    """Chunks for the given candidates. `chats` (a set of chat ids) restricts the run to a subset."""
+def build(c, candidates, circles=None, chats=None, types=None):
+    """Chunks for the given candidates. `chats` (a set of chat ids) restricts the run to a subset; `types`
+    (group types from Stage 3) label group headers when LOOP_HEADER_GROUP_TYPE is on."""
     circles = circles or {}
     cand_by_chat: Dict[str, List[str]] = {}
     for x in candidates:
@@ -210,7 +218,7 @@ def build(c, candidates, circles=None, chats=None):
                     if m.id not in id_chat:
                         ids.append(m.id)
                         id_chat[m.id] = cid
-            blocks.append(_header(c, cid, [m for p in same for m in p.msgs], circles) + "\n" + "\n".join(body))
+            blocks.append(_header(c, cid, [m for p in same for m in p.msgs], circles, types) + "\n" + "\n".join(body))
         txt = "\n\n".join(blocks)
         out.append(Chunk(index=gi, text=txt, ids=ids, candidate_ids=[i for i in ids if i in cand],
                          chat_ids=sorted({p.chat_id for p in g}), est_tokens=est_tokens(txt), id_chat=id_chat))

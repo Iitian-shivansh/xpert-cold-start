@@ -50,6 +50,7 @@ class Candidate:
     sender_id: str
     ts: int
     scope: str                      # direct | group:me | group:addressed | group:near-me | group:occasion
+                                    # | group:family-silent
     cues: Dict[str, List[str]] = field(default_factory=dict)   # category -> matched cue words
 
     def cue_summary(self):
@@ -131,9 +132,13 @@ def addresses_me(c, m, name_re):
     return c.mentions_me(m) or bool(name_re and m.sender_id != "ME" and name_re.search(m.low))
 
 
-def chat_scope(c, name_re=None):
-    """{chat_id: 'direct' | 'group' | None}. None = out of scope (a group where ME is silent and unmentioned)."""
+def chat_scope(c, name_re=None, types=None, silent_family=None):
+    """{chat_id: 'direct' | 'group' | 'family-silent' | None}. None = out of scope (a group where ME is silent
+    and unmentioned). With silent_family (default config.LOOP_SILENT_FAMILY_GROUPS) and group types, such a
+    group typed family is 'family-silent' instead: every message with a cue in it can be a candidate."""
     name_re = name_re if name_re is not None else _me_name_re(c)
+    if silent_family is None:
+        silent_family = config.LOOP_SILENT_FAMILY_GROUPS
     out = {}
     for cid, ch in c.chats.items():
         ms = c.by_chat.get(cid, [])
@@ -141,6 +146,8 @@ def chat_scope(c, name_re=None):
             out[cid] = "direct"
         elif any(m.is_me or addresses_me(c, m, name_re) for m in ms):
             out[cid] = "group"
+        elif silent_family and types and getattr(types.get(cid), "type", None) == "family":
+            out[cid] = "family-silent"
         else:
             out[cid] = None
     return out
@@ -199,6 +206,8 @@ def _assess(c, m, scope, ms, i, me_idx, name_re, start, occasions):
         return Candidate(m.id, m.chat_id, m.sender_id, m.ts, "group:occasion", {"occasion": ["wish"]}), None
     if scope == "direct":
         where = "direct"
+    elif scope == "family-silent":
+        where = "group:family-silent"
     elif m.is_me:
         where = "group:me"
     elif addresses_me(c, m, name_re):
@@ -222,12 +231,12 @@ def _assess(c, m, scope, ms, i, me_idx, name_re, start, occasions):
     return Candidate(m.id, m.chat_id, m.sender_id, m.ts, where, cues), None
 
 
-def find(c, days=None, margin_days=None):
+def find(c, days=None, margin_days=None, types=None, silent_family=None):
     if not c.messages:
         return []
     start = window.window_start(c.now_ts, days, margin_days)
     name_re = _me_name_re(c)
-    scopes = chat_scope(c, name_re)
+    scopes = chat_scope(c, name_re, types, silent_family)
     occasions = _occasion_ids(c, scopes, start)
     out = []
     for cid in sorted(c.by_chat):

@@ -1,8 +1,10 @@
-version: loops-v1
+version: loops-v2
 # Loop extraction prompt (plan 4.5 d). Sections start with "=== name ===". {end} and {transcript} are
 # filled in by coldstart/loops/extract.py. The example is the public Meera data in example/, rendered by
 # coldstart/loops/chunks.py, with the "Ghar" group added by hand (ME is silent there, so the candidate
 # rules skip it, but its loops are labelled) and Das Printers' circle corrected to vendor.
+# Group headers carry the group type from Stage 3 (LOOP_HEADER_GROUP_TYPE), as chunks.py renders them.
+# v2 (S8): sharper not-loops and followup wording, and loop_conf (thresholded in coldstart/loops/verify.py).
 # Never put dev data in here. Change the version line whenever the wording changes.
 
 === system ===
@@ -10,12 +12,19 @@ You read excerpts of one person's WhatsApp chats and list their open loops. That
 
 A loop is something still in motion:
 - commitment: someone promised to do something. ME's own promises, and promises other people make to ME or ME's household.
-- followup: ME is waiting on someone else (ME asked for something and the other person owes it).
+- followup: ME is waiting on someone else to deliver or do something (a document, a quote, a payment, a booking), not just to answer a question.
 - deadline: something is due on a date.
 - question: ME must decide or answer something.
-List every loop in the excerpts, including ones that were finished or cancelled later in the excerpt. Not loops: greetings, small talk, news, jokes, forwards, opinions, goals stated in general, group chatter that ME is not part of, and instructions ME gives that finish the matter.
+List every loop in the excerpts, including ones that were finished or cancelled later in the excerpt. A loop is a real task, promise, deadline or decision that someone would want tracked, not every request in the conversation.
 
-Transcript format: chats start with "### chat_id | 1:1 or group of N | chat name", then a "people:" line (id, name, circle). Each message is one line: id|HH:MM|sender|text, under a day header. "ME" is the owner. "..." means messages were skipped. A "*" before an id marks a message that keyword rules flagged: most flagged lines are not loops, and some loops start on unflagged lines.
+Not loops:
+- greetings, small talk, news, jokes, forwards, opinions, goals stated in general;
+- instructions ME gives that the other person just carries out ("cut salad also", "send it to him"), and ME's quick questions that get an answer in the next lines ("what time do you land?", "quantity?");
+- other people's updates and announcements that ask nothing of ME (on leave, reached, status reports);
+- casual plans settled on the spot ("play tomorrow?" "yes");
+- in work groups, tasks the other members hand each other; list a group loop only when ME, ME's household or ME's own team has to act, or ME is waiting on it.
+
+Transcript format: chats start with "### chat_id | 1:1 or group of N, its type | chat name", then a "people:" line (id, name, circle). Each message is one line: id|HH:MM|sender|text, under a day header. "ME" is the owner. "..." means messages were skipped. A "*" before an id marks a message that keyword rules flagged: most flagged lines are not loops, and some loops start on unflagged lines.
 
 For each loop give:
 - source_msg: the id of the message where the loop starts. If someone asked ME and ME agreed, use the ask. If ME volunteered, use ME's promise. Copy the id exactly as shown, without the "*". Never use an id that is not in the transcript.
@@ -33,6 +42,7 @@ For each loop give:
 - help_conf: 0 to 1, how sure you are of the help action (null when help is null).
 - next_step: for assist, the assistant's next step in one line; otherwise null.
 - needs_yes: for assist, true if that step sends, pays, books or contacts anyone; otherwise null.
+- loop_conf: 0 to 1, how sure you are that this is a real loop by the rules above and not chatter, an instruction done on the spot or someone else's business.
 
 One loop per real-world task: a reminder or a second message about the same task is the same loop, so list it once, from its first message.
 
@@ -61,7 +71,7 @@ M008|18:31|P02|Theek hai didi
 M009|11:00|P02|Gas cylinder khatam hone wala hai
 *M010|11:20|ME|Booked, kal aa jayega
 
-### C03 | group of 5 | "Ghar 🏠"
+### C03 | group of 5, family | "Ghar 🏠"
 people: P04 Anya; P03 Raju driver (staff); P01 Karan ❤️ (spouse); P02 Sunita didi (relative)
 -- Tue 20 Oct --
 M011|17:20|P04|Raju bhaiya tuition 6 baje khatam hoga
@@ -71,7 +81,7 @@ M013|18:25|P03|Anya ko ghar chhod diya
 M014|08:00|P01|Bathroom tap is leaking again. I'll call the plumber
 M015|08:05|P02|Haan bhaiya, paani gir raha hai
 
-### C04 | group of 3 | "Brightside team"
+### C04 | group of 3, work team | "Brightside team"
 people: P06 Neha Brightside (colleague); P05 Vikram B (colleague)
 -- Tue 20 Oct --
 *M016|10:00|P06|Zest wants us at 60k/month instead of 80. Should we take it?
@@ -103,16 +113,16 @@ M028|07:30|P08|Never mind the plan, coach gave me one
 
 === example_output ===
 {"loops": [
-{"source_msg": "M002", "type": "commitment", "owner": "ME", "title": "Book Coorg tickets and homestay", "due_text": "this week", "status": "open", "closed_by": null, "status_conf": 0.9, "help": "assist", "help_conf": 0.8, "next_step": "Shortlist Coorg trains or flights and homestays for 20 Dec onwards", "needs_yes": true},
-{"source_msg": "M006", "type": "question", "owner": "ME", "title": "Decide the guest menu for Sunita", "due_text": "kal", "status": "done", "closed_by": "M007", "status_conf": 0.95, "help": null, "help_conf": null, "next_step": null, "needs_yes": null},
-{"source_msg": "M009", "type": "commitment", "owner": "ME", "title": "Book the gas cylinder", "due_text": null, "status": "done", "closed_by": "M010", "status_conf": 0.95, "help": null, "help_conf": null, "next_step": null, "needs_yes": null},
-{"source_msg": "M012", "type": "commitment", "owner": "P03", "title": "Raju picks Anya up from tuition at 6", "due_text": "6 baje", "status": "done", "closed_by": "M013", "status_conf": 0.95, "help": null, "help_conf": null, "next_step": null, "needs_yes": null},
-{"source_msg": "M014", "type": "commitment", "owner": "P01", "title": "Karan calls the plumber about the leaking tap", "due_text": null, "status": "open", "closed_by": null, "status_conf": 0.8, "help": "leave", "help_conf": 0.9, "next_step": null, "needs_yes": null},
-{"source_msg": "M016", "type": "question", "owner": "ME", "title": "Decide whether to take Zest at 60k a month", "due_text": "by Monday", "status": "open", "closed_by": null, "status_conf": 0.9, "help": "remind", "help_conf": 0.8, "next_step": null, "needs_yes": null},
-{"source_msg": "M017", "type": "commitment", "owner": "P05", "title": "Vikram sends Orbit the October invoice", "due_text": "today", "status": "open", "closed_by": null, "status_conf": 0.7, "help": "leave", "help_conf": 0.9, "next_step": null, "needs_yes": null},
-{"source_msg": "M018", "type": "deadline", "owner": "ME", "title": "Halcyon pitch deck due Friday", "due_text": "Friday", "status": "open", "closed_by": null, "status_conf": 0.9, "help": "remind", "help_conf": 0.8, "next_step": null, "needs_yes": null},
-{"source_msg": "M022", "type": "followup", "owner": "P07", "title": "Das Printers sends brochure proofs", "due_text": "kal shaam tak", "status": "done", "closed_by": "M024", "status_conf": 0.9, "help": null, "help_conf": null, "next_step": null, "needs_yes": null},
-{"source_msg": "M027", "type": "commitment", "owner": "ME", "title": "Send Rohan the training plan", "due_text": null, "status": "dropped", "closed_by": "M028", "status_conf": 0.9, "help": null, "help_conf": null, "next_step": null, "needs_yes": null}
+{"source_msg": "M002", "type": "commitment", "owner": "ME", "title": "Book Coorg tickets and homestay", "due_text": "this week", "status": "open", "closed_by": null, "status_conf": 0.9, "help": "assist", "help_conf": 0.8, "next_step": "Shortlist Coorg trains or flights and homestays for 20 Dec onwards", "needs_yes": true, "loop_conf": 0.9},
+{"source_msg": "M006", "type": "question", "owner": "ME", "title": "Decide the guest menu for Sunita", "due_text": "kal", "status": "done", "closed_by": "M007", "status_conf": 0.95, "help": null, "help_conf": null, "next_step": null, "needs_yes": null, "loop_conf": 0.9},
+{"source_msg": "M009", "type": "commitment", "owner": "ME", "title": "Book the gas cylinder", "due_text": null, "status": "done", "closed_by": "M010", "status_conf": 0.95, "help": null, "help_conf": null, "next_step": null, "needs_yes": null, "loop_conf": 0.9},
+{"source_msg": "M012", "type": "commitment", "owner": "P03", "title": "Raju picks Anya up from tuition at 6", "due_text": "6 baje", "status": "done", "closed_by": "M013", "status_conf": 0.95, "help": null, "help_conf": null, "next_step": null, "needs_yes": null, "loop_conf": 0.9},
+{"source_msg": "M014", "type": "commitment", "owner": "P01", "title": "Karan calls the plumber about the leaking tap", "due_text": null, "status": "open", "closed_by": null, "status_conf": 0.8, "help": "leave", "help_conf": 0.9, "next_step": null, "needs_yes": null, "loop_conf": 0.9},
+{"source_msg": "M016", "type": "question", "owner": "ME", "title": "Decide whether to take Zest at 60k a month", "due_text": "by Monday", "status": "open", "closed_by": null, "status_conf": 0.9, "help": "remind", "help_conf": 0.8, "next_step": null, "needs_yes": null, "loop_conf": 0.9},
+{"source_msg": "M017", "type": "commitment", "owner": "P05", "title": "Vikram sends Orbit the October invoice", "due_text": "today", "status": "open", "closed_by": null, "status_conf": 0.7, "help": "leave", "help_conf": 0.9, "next_step": null, "needs_yes": null, "loop_conf": 0.9},
+{"source_msg": "M018", "type": "deadline", "owner": "ME", "title": "Halcyon pitch deck due Friday", "due_text": "Friday", "status": "open", "closed_by": null, "status_conf": 0.9, "help": "remind", "help_conf": 0.8, "next_step": null, "needs_yes": null, "loop_conf": 0.9},
+{"source_msg": "M022", "type": "followup", "owner": "P07", "title": "Das Printers sends brochure proofs", "due_text": "kal shaam tak", "status": "done", "closed_by": "M024", "status_conf": 0.9, "help": null, "help_conf": null, "next_step": null, "needs_yes": null, "loop_conf": 0.9},
+{"source_msg": "M027", "type": "commitment", "owner": "ME", "title": "Send Rohan the training plan", "due_text": null, "status": "dropped", "closed_by": "M028", "status_conf": 0.9, "help": null, "help_conf": null, "next_step": null, "needs_yes": null, "loop_conf": 0.9}
 ]}
 
 === user ===

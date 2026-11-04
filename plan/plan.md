@@ -226,6 +226,7 @@ Output per loop: `{source_msg, type, owner, title, due_text, status, closed_by, 
 - Ids exist, in the right chat, and `closed_by` is after `source_msg`. Owner ∈ {ME, a chat participant}. Due: parse `due_text` with `timeparse` relative to the source timestamp in IST, and don't trust LLM-computed dates.
 - **Dedupe:** same `source_msg`; or same chat, same owner, token-overlap of titles ≥ 0.6, within 48 h → keep the earliest well-formed one. Merge loops whose source sets overlap.
 - **Source choice:** for a request followed by ME's acceptance, pick the **request** when someone else asked and the **commitment** when ME volunteered. Check against dev which choice matches more often.
+  *(S9 result, D9: the request variant matches the dev key more often, 31 asks vs 8 replies, 6 to 2 on strict ask/accept pairs; built in `coldstart/loops/verify.py` with group-owner and dedupe rules, each measured on cached replies with `eval/loops_lab.py` and checked against the hand-labelled example.)*
 
 **f) Status policy (asymmetric).**
 - `done` only if `closed_by` exists **and** (it contains a closure cue — done, paid, sent, booked, ordered, received, ho gaya, kar diya, bhej diya, hoye geche — or it's a MEDIA reply from the owner after a pay/send request) **and** `status_conf ≥ τ_done`. Tune τ on dev; the start point follows from p > 2/3.

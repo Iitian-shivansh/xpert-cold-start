@@ -82,13 +82,15 @@ def env_flag(name):
 
 
 class Client:
-    def __init__(self, base, key, model, *, start=None, cache=False, free_only=False, usage_path="usage.jsonl"):
+    def __init__(self, base, key, model, *, start=None, cache=False, free_only=False, usage_path="usage.jsonl",
+                 cache_only=False):
         self.base = base.rstrip("/")
         self._key = key
         self.model = model
         self.start = time.time() if start is None else start
         self.deadline = self.start + config.LLM_DEADLINE_S
-        self.cache = cache
+        self.cache = cache or cache_only
+        self.cache_only = cache_only         # replay cached replies only; a miss raises instead of calling
         self.usage_path = usage_path
         self.openrouter = "openrouter.ai" in self.base
         if free_only and not model.endswith(":free"):
@@ -198,6 +200,8 @@ class Client:
                              finish_reason=hit.get("finish_reason"))
             except (ValueError, KeyError, OSError):
                 pass                       # a stale or broken entry: call again
+        if self.cache_only:
+            raise LLMError("cache miss (cache-only client): " + tag)
 
         caps = self.capabilities()
         attempt, bad, last_err = 0, 0, None
