@@ -89,3 +89,20 @@ ORG_LINK_NEEDS_DIRECT_TIE = True
 # "Shares a surname with a seeded relative (or the spouse) -> relative" only fires when at most this
 # many contacts carry that surname (the relative included); common surnames are shared by strangers.
 CIRCLE_RARE_SURNAME_MAX = 3
+
+# --- open loops: window (coldstart/loops/window.py, plan 4.5 a) --------------------
+# FAQ (4 Nov): the hidden key's loops_scored_from is midnight IST at the start of the day 14 days
+# before the data ends. We extract from that midnight minus a margin, in case "the day the data ends"
+# is read differently than we read it. Earlier messages are context only.
+LOOP_SCORED_DAYS = 14
+LOOP_WINDOW_MARGIN_DAYS = 1
+
+# --- open loops: candidates (coldstart/loops/candidates.py, plan 4.5 b) ------------
+# Tuned for recall: the LLM filters next. Cue lists: lexicons/loop_cues.json.
+LOOP_DIRECT_MAX_PARTICIPANTS = 2   # a "group" of ME + one person is a 1:1 chat for loop purposes
+LOOP_GROUP_NEAR_ME_MSGS = 6        # in a group, a message this close to one of ME's (in messages) ...
+LOOP_GROUP_NEAR_ME_S = 6 * 3600    # ... and in time counts as part of ME's conversation
+LOOP_FORWARD_MIN_CHARS = 600       # someone else's message this long with a URL is read as a forward
+LOOP_TURN_CUES = False             # a message takes the cues of the other messages in its turn. Off: on dev
+                                   # +1 loop for +140..330 candidates, and that chat is reached anyway
+LOOP_OCCASIONS = True              # first birthday/anniversary wish per in-scope group per day is a candidate (D7)

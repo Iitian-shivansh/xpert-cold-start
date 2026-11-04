@@ -214,10 +214,12 @@ Apply in priority order, each producing (circle, confidence, reason):
 
 Skip forwards, greetings, bare-emoji messages and bare media, and **groups where ME is silent and never @mentioned** (configurable allow-rules: family-event deadlines). Lexicons live in `lexicons/*.json`, which makes them easy to change in the live correction.
 
-**c) Chunking and compression.** For each chat that has ≥1 candidate, send the window's transcript in chunks of ≤ ~120 messages / ~4k tokens with 15-message overlap. One line per message:
+**c) Chunking and compression.** *(Update after S6: on free models the limit is requests, not tokens. Pack candidates into **fewer, bigger chunks centred on the candidates** (each candidate with a few messages of context either side, several chats per request), not whole chat windows. On dev, whole candidate chats would be ~2.85k of 4.5k messages.)* Original plan: for each chat that has ≥1 candidate, send the window's transcript in chunks of ≤ ~120 messages / ~4k tokens with 15-message overlap. One line per message:
 `M01234|25 14:57|S2|Pls pay 1200` (short sender aliases, `ME` kept, URLs → `<url>`, bodies cut to 300 chars, media → `[photo]`). Mark candidate ids with `*`. The header gives the chat type and the counterpart's circle from Stage 3, which helps with owner and help decisions.
 
 **d) LLM extraction (temperature 0, JSON output; `seed` sent but not relied on).** The prompt holds the challenge's own definitions (commitment/followup/deadline/question; done/dropped; assist/remind/leave and their "asks before anything leaves the phone" rule), **few-shot examples taken only from the public Meera example** and never from dev data, and strict output rules: `source_msg` must be a listed id; prefer the message where the ask or commitment is made; `closed_by` must be a later id; give a confidence of 0–1 for the status and the help action; one loop per real-world task.
+
+*Birthday/anniversary wishes (S6 note):* they stay **candidates** (`LOOP_OCCASIONS`), but loops for them are **not output by default**. Output goes behind a separate flag, off by default. The dev key's "wish X" loops come from the organisers' automated system, the hand-labelled public example has none, and the hidden key is hand-labelled.
 Output per loop: `{source_msg, type, owner, title, due_text, status, closed_by, status_conf, help_action, help_conf, next_step, needs_yes}`.
 
 **e) Deterministic verification.**

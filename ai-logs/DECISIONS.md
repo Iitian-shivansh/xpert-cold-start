@@ -34,3 +34,26 @@
 - **Alternative:** any shared surname (S6's first version).
 - **Why (my call):** common surnames are shared by unrelated people, and the hidden set has ~3× more people than dev.
 - **Evidence:** no change on dev (32/41). The one scored person it decides has a surname exactly 3 contacts carry, so a cutoff of 2 would have lost it. I kept 3 rather than fit the threshold to that case.
+
+## D6 (S7): organiser answers on the loop window and on quotes
+
+- **Decision:** `loops_scored_from` is computed exactly as the organisers stated it (FAQ, 4 Nov): 00:00 IST at the start of the day 14 days before the IST date of the last message (`coldstart/loops/window.py`). Loop candidates start one day earlier (`LOOP_WINDOW_MARGIN_DAYS = 1`), and both numbers are in config. `eval/window_sim.py` now calls the same function with 7 days, so the dev "win7" view uses the hidden set's rule instead of "last timestamp − 7 × 24 h".
+- **Decision:** nothing in loop candidates reads `quoted_id`. The organisers confirmed it is null everywhere, hidden set included. The quote handling written in S3/S4 stays: turns split at a quoted message (`corpus.py`), and a quote counts as a direct tie to ME in `contacts.py` (used by D4). With null quotes these never fire, so they're harmless dead code. Removing them would touch tested code for no gain. On the hidden set, D4's direct tie therefore comes from 1:1 chats and @mentions only.
+- **Why:** listing loops before the cutoff costs tokens and earns nothing, and a window view that doesn't match the hidden rule would make dev numbers misleading.
+- **Evidence:** dev's win7 cutoff moved from 30 Aug 22:59 to 30 Aug 00:00 IST. The scored deduped key loops are now 47 of 63. Scores don't move, because loops are still empty in the output.
+
+## D7 (S7): loop candidates favour recall; three scope choices
+
+- **Decision:** a candidate is a message in the window, in a 1:1 chat (or a two-person group) or in a group ME writes in or is @-mentioned/named in, that involves ME when it's in a group (ME wrote it, it addresses ME, or it's within 6 messages and 6 h of ME's message), has real text (not bare media, a forward, or only greetings/acks), and carries a cue: request, commitment, deadline, question, date, clock time, or money. Cues are in `lexicons/loop_cues.json`, grouped by English, Hinglish and romanised Bengali.
+- **Scope choices, each a config switch:**
+  - Groups where ME is silent and never mentioned are skipped. This loses one dev loop.
+  - Bare media is skipped. This loses one dev loop, sourced on a photo.
+  - **Turn cues are off.** Letting a message borrow cues from its own turn found 1 more dev loop for 140–330 more candidates. That loop's chat is sent to the LLM anyway, because the message next to it is a candidate.
+  - **Occasions are on.** The first birthday or anniversary wish of the day in an in-scope group is a candidate. The dev key has 6 "wish X" loops, but the hand-labelled public example has none, so whether to *emit* them is left to the extraction step. As a candidate it costs 4 marks and no extra chats.
+- **Why:** the LLM reads the whole window of every chat that has a candidate and filters. So missing a chat entirely is the costly error. Missing one message inside a chat that's already sent is cheap.
+- **Evidence (dev, deduped key):**
+  - The lexicon as first written from general knowledge: 50/63 sources found, 692 candidates.
+  - After looking at the misses, I added clock times, money words and amounts, "required", and the "ill <verb>" typo. These are general cue types, but the misses told me to add them: 54/63.
+  - Plus occasions: 55/63 (0.873) at 751 candidates, 17% of the window's messages.
+  - Chat-level recall is 62/63 (0.984). The one chat missed is a silent group.
+  - Win7 view: 40/47 (0.851) message-level and 46/47 chat-level.

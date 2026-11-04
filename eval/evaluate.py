@@ -8,7 +8,7 @@
 Views (same output, three answer keys):
   raw      the dev key as shipped (74 loop rows, some duplicated)
   dedup    duplicates merged (eval/dedupe_key.py): an honest loops F1
-  winN     dedup key + loops_scored_from = last ts - N days (eval/window_sim.py): mimics hidden
+  winN     dedup key + loops_scored_from = 00:00 IST, N days before the last day (eval/window_sim.py): mimics hidden
            scoring, whose key is hand-labelled and so has no dev-style duplicates
 
 Printed: the part scores per view, loops precision/recall, status confusion on matched loops,
@@ -241,7 +241,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0], formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("input_dir")
     ap.add_argument("output", nargs="?", help="output.json to score (default: run coldstart into the reports dir)")
-    ap.add_argument("--days", type=float, default=7, help="window for the window-sim view (default 7)")
+    ap.add_argument("--days", type=int, default=7, help="window for the window-sim view (default 7)")
     ap.add_argument("--tag", default="latest", help="reports subfolder name (default: latest)")
     ap.add_argument("--reports", default=str(REPORTS_DIR))
     ap.add_argument("--context", type=int, default=3, help="messages of context around FP/FN loops in dumps")
@@ -270,7 +270,7 @@ def main(argv=None):
         return 1
 
     # The three keys. Saved under data/keys/ so they can be inspected or reused with --key.
-    wtag = "win%g" % args.days
+    wtag = "win%d" % args.days
     dedup = dedupe_key.build(answers)
     keys = {
         "raw": answers,
@@ -278,7 +278,7 @@ def main(argv=None):
         wtag: window_sim.build(dedup, messages, args.days)[0],
     }
     safe_write_json(keys["dedup"], KEYS_DIR / "answers_dedup.json", input_dir)
-    safe_write_json(keys[wtag], KEYS_DIR / ("answers_window%g.json" % args.days), input_dir)
+    safe_write_json(keys[wtag], KEYS_DIR / ("answers_window%d.json" % args.days), input_dir)
 
     scores, lstats = {}, {}
     for view, key in keys.items():

@@ -181,5 +181,19 @@ def _v_circle_cues(path, d):
                   % ", ".join(_CIRCLE_LISTS))
 
 
+LOOP_CATEGORIES = ("request", "commitment", "deadline", "deadline_needs_date", "question", "time", "money",
+                   "occasion", "skip_forward", "skip_ack")
+
+
+def _v_loop_cues(path, d):
+    for cat, spec in d.items():
+        if cat not in LOOP_CATEGORIES:
+            _fail(path, cat, "unknown category (allowed: %s)" % ", ".join(LOOP_CATEGORIES))
+        if not isinstance(spec, dict):
+            _fail(path, cat, "must map a language tag (en, hi, bn...) or 'patterns' to a list")
+        for lang, v in spec.items():
+            (_regexes if lang == "patterns" else _str_list)(path, cat + "." + lang, v)
+
+
 _VALIDATE = {"group_names": _v_group_names, "person_cues": _v_person_cues, "org_names": _v_org_names,
-             "circle_cues": _v_circle_cues}
+             "circle_cues": _v_circle_cues, "loop_cues": _v_loop_cues}
