@@ -106,3 +106,32 @@ LOOP_FORWARD_MIN_CHARS = 600       # someone else's message this long with a URL
 LOOP_TURN_CUES = False             # a message takes the cues of the other messages in its turn. Off: on dev
                                    # +1 loop for +140..330 candidates, and that chat is reached anyway
 LOOP_OCCASIONS = True              # first birthday/anniversary wish per in-scope group per day is a candidate (D7)
+
+# --- open loops: chunks (coldstart/loops/chunks.py, plan 4.5 c) --------------------
+# Free models limit requests, not tokens: few, big chunks centred on candidates, several chats each.
+LOOP_CTX_BEFORE = 4                # messages of context before each candidate (may reach before the cutoff)
+LOOP_CTX_AFTER = 8                 # messages after it, so the model can see whether it closed
+LOOP_SPAN_MERGE_GAP = 3            # spans this few messages apart merge into one
+LOOP_CHUNK_TOKENS = 7000           # transcript tokens per request (instructions and examples come on top)
+LOOP_LINE_MAX_CHARS = 280          # longer bodies are cut
+LOOP_CHARS_PER_TOKEN = 3.2         # for budgeting only; calibrated against the API's prompt_tokens
+LOOP_EMIT_OCCASIONS = False        # birthday/anniversary wish candidates are sent (and output) only when on.
+                                   # Off: the hidden key is hand-labelled; dev's wish loops are automated
+LOOP_MAX_TOKENS = 8000             # completion budget per chunk (room for a reasoning model's thinking)
+
+# --- LLM client (coldstart/llm_client.py) -----------------------------------------
+# run.sh must finish in 30 minutes. No call starts after LLM_DEADLINE_S from the pipeline's start; a call
+# already running gets at most LLM_DEADLINE_GRACE_S more. Whatever is left falls back.
+LLM_DEADLINE_S = 20 * 60
+LLM_DEADLINE_GRACE_S = 4 * 60
+LLM_TIMEOUT_S = 240                # one HTTP call (a 7k-token chunk on a slow free model can take minutes)
+LLM_MAX_ATTEMPTS = 5               # per chunk, including retries after 429 / 5xx / timeouts
+LLM_MAX_BAD_REPLIES = 2            # a reply that isn't usable JSON is retried at most once more
+LLM_BACKOFF_BASE_S = 4.0           # 4, 8, 16, 32 s (+ up to 1 s jitter), capped below
+LLM_MAX_BACKOFF_S = 60.0           # a 429 asking for longer than 2x this is treated as a quota: stop calling
+LLM_WORKERS = 3                    # parallel requests (OpenRouter's free tier allows ~20 a minute)
+LLM_SEED = 7                       # sent only where the model lists `seed`; never relied on
+# Reasoning models spend completion tokens thinking before they answer. Sent to OpenRouter only, e.g.
+# {"effort": "low"}, {"max_tokens": 2000} or {"enabled": False}; None leaves the model's default.
+# COLDSTART_LLM_REASONING='<json>' overrides it for a dev run.
+LLM_REASONING = None

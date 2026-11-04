@@ -57,3 +57,24 @@
   - Plus occasions: 55/63 (0.873) at 751 candidates, 17% of the window's messages.
   - Chat-level recall is 62/63 (0.984). The one chat missed is a silent group.
   - Win7 view: 40/47 (0.851) message-level and 46/47 chat-level.
+
+## D8 (S8): LLM client and loop extraction (plan 4.5 c–d)
+
+- **Client** (`coldstart/llm_client.py`): it keeps `llm.py`'s contract (the three `LLM_*` variables, `/chat/completions`, one `usage.jsonl` line per real call with the same fields), plus cost, reasoning tokens and a tag. It doesn't call `llm.chat` itself, because that returns only the text and hides the status code, headers, cost and finish reason that retries and logging need.
+  - **Retries:** backoff on 429, 5xx, timeouts and error bodies, honouring Retry-After and OpenRouter's reset header.
+  - **Stop rules:** a daily-quota 429, a 402, or a 401/403 stops all calls at once.
+  - **Capabilities:** `json_object` and `seed` are sent only when `<base>/models` lists them, and are dropped if the endpoint rejects them.
+  - **Deadline:** no call starts after 20 min.
+  - **Dev mode** (`COLDSTART_DEV=1`, set by `eval/evaluate.py`): replies are cached in `.cache/llm/` and paid model ids are refused. The scored run sets neither.
+- **Chunks** (`coldstart/loops/chunks.py`): each candidate gets 4 messages before and 8 after. Spans within 3 messages merge, and chats are packed into ~7k-token requests. On dev that is 10 requests for 2,131 lines.
+  - **Trade-off against D7:** D7 assumed whole chats would be sent. With spans, 59/63 dedup-key sources are shown to the model, not the 62/63 chat-level ceiling.
+- **Prompt** `coldstart/prompts/loops_extract.md`, version `loops-v1`:
+  - Wording: the challenge's own loop and help definitions, and strict id rules.
+  - Few-shot: the public Meera example only. Its "Ghar" group was added by hand, because ME is silent there and the candidate rules skip it, though it holds 2 labelled loops. Das Printers' circle was corrected to vendor.
+- **Safety checks:** `source_msg` and `closed_by` must be ids shown in that chunk; `closed_by` must also be in the same chat and later than the source. `owner` must be ME or a chat participant. `chat_id` comes from the message, and `due` from our timeparse. A duplicate source keeps the first. Status and help are still the model's own; 4.5 e–h come next.
+- **Reasoning off** (`LLM_REASONING`): with the default on, Nemotron Ultra spent the whole completion budget thinking and half the chunks came back empty. Off, every chunk worked, with 1/7 of the completion tokens and the same matches on the smoke subset.
+- **Model for development:** `google/gemma-4-31b-it:free` was the first choice (Gemma is strong on Indic languages, and its paid id costs ~4× less than Nemotron's). But its free route was rate-limited upstream all session, so v1 is measured on `nvidia/nemotron-3-ultra-550b-a55b:free`. S14 decides the scored id.
+- **Evidence:** dev dedup loops found 0 → 0.23 F1 (P 0.14, R 0.60) and closed right 0 → 0.32, for a total of 20.40 → 28.0 / 56. The real prompt tokens were ~29% above the chunker's estimate (`LOOP_CHARS_PER_TOKEN` 3.2 should be about 2.5), so actual requests are ~11k prompt tokens. Left as is, because recalibrating re-chunks and needs a fresh 10-request run.
+- **Note for S14, the reasoning setting:** the scored run won't have my `COLDSTART_LLM_REASONING` env var, which is dev-only. So whichever model we finally name needs its reasoning setting in `config.LLM_REASONING` itself. Nemotron Ultra returns empty replies without `{"enabled": false}`.
+- **Note for S8, the token estimate:** chars per token is really ~2.5, not 3.2. Fix `LOOP_CHARS_PER_TOKEN` in S8: any chunk change costs a new 10-request run, so it goes in with S8's other chunk changes.
+- **Note for S8, ME-silent groups:** the S6 rule that skips groups where ME is silent stays for now. In S8, measure how many candidates it would add to include ME-silent *family* groups, and decide from that number.

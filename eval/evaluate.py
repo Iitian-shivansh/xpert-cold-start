@@ -4,6 +4,11 @@
     python3 eval/evaluate.py data/dev                 # runs `python3 -m coldstart` first, then scores
     python3 eval/evaluate.py data/dev out.json        # scores an existing output
     options: --days 7  --tag NAME  --reports DIR  --context 3
+             --loop-chats C01,C05  --max-chunks N  --no-llm   (loop extraction subsets, see below)
+
+Pipeline runs here set COLDSTART_DEV=1: LLM replies are cached in .cache/llm/ (a re-run with the same
+prompt costs no requests) and only ':free' model ids are allowed. --loop-chats sends only those chats to
+the LLM and adds a "sub" view: the dedup key's loops in those chats only, so a subset run has a fair score.
 
 Views (same output, three answer keys):
   raw      the dev key as shipped (74 loop rows, some duplicated)
@@ -42,9 +47,11 @@ PART_LABELS = [
 
 # ------------------------------------------------------------------ running
 
-def run_pipeline(input_dir, out_path):
-    """Run `python -m coldstart` the same way run.sh does (repo root on PYTHONPATH)."""
+def run_pipeline(input_dir, out_path, extra_env=None):
+    """Run `python -m coldstart` the same way run.sh does (repo root on PYTHONPATH), in dev mode."""
     env = dict(os.environ)
+    env["COLDSTART_DEV"] = "1"
+    env.update(extra_env or {})
     env["PYTHONPATH"] = str(ROOT) + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
     Path(out_path).parent.mkdir(parents=True, exist_ok=True)
     t0 = time.time()
@@ -245,7 +252,19 @@ def main(argv=None):
     ap.add_argument("--tag", default="latest", help="reports subfolder name (default: latest)")
     ap.add_argument("--reports", default=str(REPORTS_DIR))
     ap.add_argument("--context", type=int, default=3, help="messages of context around FP/FN loops in dumps")
+    ap.add_argument("--loop-chats", help="send only these chats (comma-separated ids) to the LLM; adds the 'sub' view")
+    ap.add_argument("--max-chunks", type=int, help="send only the first N loop chunks to the LLM")
+    ap.add_argument("--no-llm", action="store_true", help="make no LLM calls (COLDSTART_LLM=0)")
     args = ap.parse_args(argv)
+    extra_env = {}
+    sub_chats = None
+    if args.loop_chats:
+        sub_chats = {x.strip() for x in args.loop_chats.split(",") if x.strip()}
+        extra_env["COLDSTART_LOOP_CHATS"] = ",".join(sorted(sub_chats))
+    if args.max_chunks:
+        extra_env["COLDSTART_LOOP_MAX_CHUNKS"] = str(args.max_chunks)
+    if args.no_llm:
+        extra_env["COLDSTART_LLM"] = "0"
 
     input_dir = Path(args.input_dir)
     rdir = Path(args.reports) / args.tag
@@ -259,7 +278,7 @@ def main(argv=None):
         out_path = rdir / "out.json"
         if out_path.resolve() == input_dir.resolve() or input_dir.resolve() in out_path.resolve().parents:
             raise SystemExit("refusing to write output inside the input folder")
-        runtime = run_pipeline(input_dir, out_path)
+        runtime = run_pipeline(input_dir, out_path, extra_env)
     out = load_json(out_path)
 
     errs = check.validate(out, chats, messages)
@@ -277,6 +296,8 @@ def main(argv=None):
         "dedup": dedup,
         wtag: window_sim.build(dedup, messages, args.days)[0],
     }
+    if sub_chats:
+        keys["sub"] = {**dedup, "open_loops": [l for l in dedup["open_loops"] if l["chat_id"] in sub_chats]}
     safe_write_json(keys["dedup"], KEYS_DIR / "answers_dedup.json", input_dir)
     safe_write_json(keys[wtag], KEYS_DIR / ("answers_window%d.json" % args.days), input_dir)
 
