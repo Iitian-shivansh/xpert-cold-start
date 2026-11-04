@@ -17,5 +17,5 @@ ai-logs/raw/
 *.jsonl
 !example/*.jsonl
 
-# Personal working notes, not part of the submission
-plan/
+# Personal working notes, not part of the submission (plan/plan.md, the design, is committed)
+plan/prompts.md
