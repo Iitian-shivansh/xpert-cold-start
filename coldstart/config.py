@@ -61,3 +61,31 @@ ORG_HELPER_ME_SHARE = 0.2
 # Circles that get a link (plan 4.2 step 6). Clients, vendors and everyone else get none.
 ORG_RUNS_CIRCLES = ("colleague", "partner")
 ORG_SUPPORTS_CIRCLES = ("staff",)
+
+# --- circles (coldstart/circles.py, plan 4.3) ------------------------------------
+# Rules run in priority order and the first one that fires decides; cue lists: lexicons/circle_cues.json.
+# Spouse: the 1:1 partner with the most two-way messages, if they also look like family.
+CIRCLE_SPOUSE_MIN_MSGS = 30     # two-way 1:1 messages (theirs + ME's) the spouse needs at least
+CIRCLE_SPOUSE_LEAD = 1.5        # ... and this many times the runner-up's volume
+CIRCLE_SPOUSE_MIN_FAMILY = 1    # ... and at least this many family signals (ME's surname, a shared
+                                # family or home_ops group, 2+ endearment / household words)
+CIRCLE_VOCAB_MIN = 2            # distinct vocab cues needed for client / partner / colleague / staff by content
+CIRCLE_VENDOR_STRONG_MIN = 1    # vendor by content: at least this many strong cues (quotation, fees) ...
+CIRCLE_VENDOR_ALL_MIN = 2       # ... and this many cues in total (strong + weak)
+CIRCLE_KIN_ADDRESS_SHARE = 0.05  # a kin term ME uses as address ("hi mamaji") counts when it is in at least
+                                # this share of ME's 1:1 messages to them (and at least once)
+CIRCLE_NUCLEAR_MAX = 8          # a family group this small (incl. ME) is "close family": parents, siblings
+# Propagation: each typed group a person is in votes for a circle with weight 1 / participants**0.5,
+# so a 4-person family group says more than a 200-person one. The winner needs this total (0.1 = one
+# group of up to 100 people) and this margin over the runner-up.
+CIRCLE_PROP_MIN = 0.1
+CIRCLE_PROP_MARGIN = 0.1
+CIRCLE_PROP_VOTES = {"family": "relative", "friends": "friend", "home_ops": "staff",
+                     "work_internal": "colleague", "work_client": "client"}
+# Links go only to people with a direct tie to ME (a 1:1 chat, or a group message to or from ME via
+# quote / @mention) or a seeded circle. Everyone in an internal group is a colleague, but linking the
+# ones ME never talks to only dilutes the org (dev: orgs 0.420 -> 0.465 with this on).
+ORG_LINK_NEEDS_DIRECT_TIE = True
+# "Shares a surname with a seeded relative (or the spouse) -> relative" only fires when at most this
+# many contacts carry that surname (the relative included); common surnames are shared by strangers.
+CIRCLE_RARE_SURNAME_MAX = 3

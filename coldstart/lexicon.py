@@ -151,4 +151,35 @@ def _v_org_names(path, d):
         _regexes(path, key + ".group_patterns", spec.get("group_patterns", []))
 
 
-_VALIDATE = {"group_names": _v_group_names, "person_cues": _v_person_cues, "org_names": _v_org_names}
+CIRCLES = ("spouse", "child", "parent", "in-law", "sibling", "relative", "friend", "colleague", "client",
+           "vendor", "partner", "staff")
+_CIRCLE_LISTS = ("name_staff", "name_staff_suffix", "name_vendor", "vocab_vendor_strong", "vocab_vendor_weak",
+                 "vocab_client", "vocab_partner", "vocab_colleague", "vocab_staff", "vocab_childcare",
+                 "vocab_spouse", "address_openers")
+
+
+def _v_circle_cues(path, d):
+    for k, v in d.items():
+        if k in _CIRCLE_LISTS:
+            _str_list(path, k, v)
+        elif k == "partner_patterns":
+            _regexes(path, k, v)
+        elif k == "kin_terms":
+            if not isinstance(v, dict):
+                _fail(path, k, "must map a circle to a list of words")
+            for circle, words in v.items():
+                if circle not in CIRCLES:
+                    _fail(path, k + "." + circle, "unknown circle (allowed: %s)" % ", ".join(CIRCLES))
+                _str_list(path, k + "." + circle, words)
+        elif k == "kin_need_me_surname":
+            _str_list(path, k, v)
+            for circle in v:
+                if circle not in CIRCLES:
+                    _fail(path, k, "unknown circle %r" % circle)
+        else:
+            _fail(path, k, "unknown key (allowed: %s, partner_patterns, kin_terms, kin_need_me_surname)"
+                  % ", ".join(_CIRCLE_LISTS))
+
+
+_VALIDATE = {"group_names": _v_group_names, "person_cues": _v_person_cues, "org_names": _v_org_names,
+             "circle_cues": _v_circle_cues}

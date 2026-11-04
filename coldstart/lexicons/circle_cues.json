@@ -1,0 +1,78 @@
+{
+  "_doc": [
+    "Cues for circles (coldstart/circles.py, plan 4.3), matched like group_names.json: whole words on the",
+    "folded string, optional plural s, emoji anywhere. Thresholds are in config.py (CIRCLE_*).",
+    "name_*: matched on a person's own names (1:1 chat name and sender_name variants).",
+    "name_staff_suffix: only count as the LAST word of a name ('Baldev Home', 'Sunita Office').",
+    "vocab_*: distinct cues found in the 1:1 chat with ME (vendor and staff: their messages only).",
+    "partner_patterns: regexes on the 1:1 chat; '<Name> <> <Org>' is how meeting invites name two parties.",
+    "kin_terms: kinship / address word -> circle. Matched on their names and on ME's own 1:1 messages when",
+    "  used as address: an address_openers word, at most one more word, then the term ('hi mamaji'). kin_need_me_surname: these only count when the person",
+    "  also carries ME's surname, because 'didi', 'bhai' and 'beta' are said to cousins, friends and staff.",
+    "  'uncle' / 'aunty' are left out on purpose: in India they are said to any older person.",
+    "Nothing here was taken from the dev data. Edit, then re-run: py -m coldstart.circles data/dev"
+  ],
+
+  "name_staff": ["driver", "maid", "cook", "maharaj", "bai", "guard", "watchman", "security", "dhobi", "istri",
+                 "mali", "gardener", "nanny", "ayah", "house help", "peon", "office boy", "chauffeur"],
+  "name_staff_suffix": ["home", "ghar", "office"],
+
+  "name_vendor": ["traders", "trading", "trading company", "company", "enterprises", "enterprise", "pvt", "ltd",
+                  "llp", "store", "stores", "mart", "studio", "agency", "agencies", "industries", "works",
+                  "electricals", "electronics", "hardware", "furniture", "furnishing", "interiors", "glass",
+                  "aluminium", "motors", "garage", "tailor", "boutique", "salon", "parlour", "parlor", "clinic",
+                  "chemist", "pharmacy", "medicals", "diagnostics", "caterers", "catering", "tours", "travels",
+                  "courier", "packers", "movers", "carpenter", "plumber", "electrician", "painter",
+                  "pest control", "ac service", "ca", "advocate", "lawyer",
+                  "yoga", "tuition", "tuitions", "classes", "coach", "coaching", "trainer", "teacher", "tutor",
+                  "gym", "fitness", "physio", "music", "guitar", "piano", "swimming", "dance"],
+
+  "vocab_vendor_strong": ["quotation", "quote", "estimate", "rate list", "rates", "advance", "fees", "fee",
+                          "measurement", "measurements", "drawing", "drawings", "sample", "samples", "proforma",
+                          "dispatch", "dispatched"],
+  "vocab_vendor_weak": ["invoice", "bill", "gst", "payment", "delivery", "deliver", "order", "rate", "material",
+                        "stock", "transport", "installation", "site", "upi", "account number"],
+
+  "vocab_client": ["campaign", "campaigns", "roi", "roas", "leads", "conversions", "conversion", "ctr", "cpc",
+                   "cpm", "impressions", "creatives", "ads", "ad spend", "dashboard", "report", "reports",
+                   "attribution", "brief", "deliverables", "retainer", "proposal", "kpi", "kpis", "metrics",
+                   "media plan", "targeting", "audience"],
+
+  "vocab_partner": ["partnership", "partner", "partners", "pilot", "collaboration", "collaborate", "collab",
+                    "integration", "integrate", "mou", "nda", "synergy", "co-marketing", "revenue share",
+                    "rev share", "zoom", "google meet", "meet link", "calendar invite"],
+  "partner_patterns": ["\\S\\s*<>\\s*\\S"],
+
+  "vocab_colleague": ["offer letter", "appointment letter", "relieving letter", "experience letter",
+                      "certificate", "internship", "intern", "salary slip", "payslip", "appraisal", "resignation",
+                      "notice period", "joining date", "standup", "sprint", "jira", "pull request", "timesheet",
+                      "wfh", "work from home", "leave application", "team meeting", "okr", "okrs"],
+
+  "vocab_staff": ["gaadi", "gadi", "chabi", "chaabi", "chutti", "chhutti", "salary", "advance", "petrol",
+                  "diesel", "parking", "madam", "memsaab", "memsahab", "sahab", "saab", "khana", "sabzi",
+                  "safai", "kapde", "bartan", "jhadu", "pocha", "tiffin", "aaj nahi aaunga", "aaj nahi aayegi",
+                  "late aaunga", "der se", "bazaar", "dhobi", "press"],
+
+  "vocab_childcare": ["school", "pickup", "pick up", "drop", "school bus", "tuition", "baby", "bachcha",
+                      "bachche", "bacche", "homework", "playschool", "daycare"],
+
+  "vocab_spouse": ["love you", "miss you", "jaan", "jaanu", "baby", "babe", "darling", "sweetheart", "hubby",
+                   "wifey", "❤", "❤️", "😘", "🥰", "kids", "school", "dinner", "groceries", "maid", "cook"],
+
+  "kin_terms": {
+    "parent": ["mom", "mum", "mummy", "mumma", "maa", "mother", "papa", "pappa", "dad", "daddy", "father",
+               "pitaji", "babuji", "amma", "appa"],
+    "sibling": ["bhai", "bhaiya", "bhaiyya", "bro", "brother", "sis", "sister", "didi", "di", "behen", "behna"],
+    "in-law": ["bhabhi", "bhabi", "jiju", "jijaji", "jija", "sasur", "sasurji", "saas", "saasu", "saasuma",
+               "devar", "nanad", "jethani", "devrani", "saali", "sadu", "father in law", "mother in law",
+               "brother in law", "sister in law"],
+    "relative": ["mama", "mamaji", "mami", "mamiji", "mausi", "masi", "mausa", "masa", "bua", "buaji", "fufa",
+                 "fufaji", "chacha", "chachaji", "chachi", "chachu", "tauji", "taiji", "nana", "nanaji", "nani",
+                 "dadaji", "dadi", "cousin", "bhanja", "bhanji", "bhatija", "bhatiji", "niece", "nephew"],
+    "child": ["beta", "beti"]
+  },
+  "kin_need_me_surname": ["sibling", "child"],
+  "address_openers": ["hi", "hii", "hello", "hey", "dear", "ok", "okay", "thanks", "thank", "thx", "tx", "ty",
+                      "gm", "morning", "night", "sorry", "yes", "no", "haan", "ha", "ji", "accha", "acha",
+                      "namaste", "pranam", "bye", "love", "congrats", "congratulations", "happy"]
+}

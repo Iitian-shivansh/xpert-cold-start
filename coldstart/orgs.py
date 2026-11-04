@@ -342,10 +342,14 @@ class _Builder:
         # exactly one: with two, a guess is as likely to pollute the wrong org as to help the right one.
         companies = [o for o in self.orgs if o.source == "seed"]
         main = companies[0] if len(companies) == 1 else None
+        seeded = set((self.c.seed or {}).get("circles") or {})
         for pid in sorted(self.circles):
             circle = self.circles[pid]
             if pid not in self.d:
                 continue
+            p = self.d[pid]
+            if config.ORG_LINK_NEEDS_DIRECT_TIE and pid not in seeded and not (p.dm_chat or p.to_me or p.from_me):
+                continue      # a group member ME never exchanged a word with: linking them only dilutes the org
             if circle in config.ORG_RUNS_CIRCLES:
                 found = [(self.by_alias_org[n], "own name carries %r's alias" % n) for n in self._name_aliases(pid)]
                 found += [(o, "in %s's internal groups" % o.name) for o in self._work_orgs(pid)]

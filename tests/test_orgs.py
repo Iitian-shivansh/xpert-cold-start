@@ -156,6 +156,7 @@ class Links(unittest.TestCase):
             chat("D1", ["S1"], "Hemant Office", group=False),
             chat("D2", ["S2"], "Gopal driver", group=False),
             chat("D3", ["P1"], "Mira Vexor", group=False),
+            chat("D5", ["A1"], "Neel", group=False),     # links need a direct tie to ME
         ]
         self.circles = {"A1": "colleague", "A2": "client", "A3": "vendor", "C1": "client",
                         "S1": "staff", "S2": "staff", "P1": "partner"}
