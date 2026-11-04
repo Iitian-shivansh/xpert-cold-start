@@ -16,11 +16,11 @@
 
 1. **Rules do most of the work:** people, circles, organisations and chat ties come from a contact graph, name cues, group typing and the seed (34 of 100 pts).
 2. **The LLM's role is small and controlled:** it is an extractor and classifier for open loops and goals, and it only sees **pre-filtered, compressed** text. Each decision it makes is checked by a rule afterwards.
-3. **Open loops are scored only on the last two weeks**, and loops raised earlier count on neither side. So loop extraction runs only on the last ~16 days. This is the biggest cost lever.
+3. **Open loops are scored only on the last two weeks**, and loops raised earlier count on neither side. The cutoff is fixed (FAQ): **midnight IST at the start of the day 14 days before the data ends**. So the LLM only extracts loops whose source is on or after that cutoff (plus one day of margin); the earlier weeks are context only. This is the biggest cost lever.
 4. **Skip noise:** groups where Arjun never speaks and is never @-mentioned produce almost no loops. In dev, 51 of 64 groups are like this.
 5. **The scorer is asymmetric, so the policy should be too:** say `done` only when P(done) > 2/3. Choose `remind` or `assist` over `leave` only when that action is at least twice as likely as `leave`. `leave` and `open` are the safe defaults.
 6. **Never over-create organisations** and never link non-core people to them. The org score is Σ Jaccard / max(#ours, #theirs).
-7. **Deterministic execution:** temperature 0, a fixed `seed`, versioned prompts, sorted inputs, "now" taken from the data, and deterministic post-processing.
+7. **Deterministic execution:** temperature 0, versioned prompts, sorted inputs, "now" taken from the data, and deterministic post-processing. `seed` is sent where the model accepts it but never relied on: the organisers run the code **once**, and many providers ignore `seed` (FAQ). Stability comes from the rule layer, not the model.
 8. **It always writes a valid file:** a `--no-llm` mode, a fallback for each stage, a deadline guard, and self-validation through `check.validate` before writing.
 9. **Avoid overfitting:** the dev labels are noisy and the hidden set is renamed. Hard-code no names or ids, and run a renaming/permutation test to prove it.
 10. **Make the logs and write-up show judgment:** every change is measured, regressions are rejected with reasons, and the write-up's error estimates come from real error analysis.
@@ -53,13 +53,13 @@
 
 ### 1.2 Dev-set facts that shape the design (measured)
 
-- 4,502 msgs, 138 chats, 286 people; 727 msgs from ME. Kinds in dev are `text`, `image_caption` and `document`, but the hidden set can also contain `voice_transcript`. In dev, `quoted_id` is always null, but the code should still use it when present.
+- 4,502 msgs, 138 chats, 286 people; 727 msgs from ME. Kinds in dev are `text`, `image_caption` and `document`, but the hidden set can also contain `voice_transcript`. **`quoted_id` is null everywhere, in dev and hidden (FAQ): build nothing that depends on quotes.** The hidden set has about 50 `voice_transcript` messages in ~17,000; treat them as ordinary text.
 - 472 messages are bare media placeholders (`[photo]`, `[video]`). They carry no text but **can be closure evidence**, for example a payment screenshot after "pls pay".
 - **Loops:** 74 rows but only **63 unique sources** (the dev key has duplicates). 63 of 74 come from **1:1 chats**, and **42 of 74 from the spouse chat**. Most sources are messages from the other person, not from ME (16 from ME). Status: 49 done, 25 open. `closing_msgs` are all empty, so closure can't be learned from labels.
 - **Orgs:** 7 in dev: 3 companies (two seeded, one similar-named), one company Arjun *helps*, an office workspace, home, and a vacation home. 47 of the 82 labelled chat ties go to orgs, 35 of them to one company (client groups named like `<Brand>: <Org> - …`, plus community groups).
 - Contact names carry strong cues: org suffixes or acronyms ("… <ORG>", "… Home", "… Office"), business words ("Traders", "Trading Company", "sir … yoga"), shared surnames with ME, client-brand tokens.
 - Naive baseline: **5.4 / 56** on dev (circles 0.12, orgs 0.01, chats 0.48, loops 0).
-- Size: the hidden set has ~15,000 msgs. Its last two weeks are ~5,000 msgs; after dropping silent groups and media placeholders, ~3,000 msgs (~70–90k tokens) need the LLM.
+- Size: the hidden set has **~17,000 msgs** (FAQ). Its last two weeks are ~5,500 msgs; after dropping silent groups and media placeholders, ~3,000 msgs (~70–90k tokens) need the LLM.
 
 ### 1.3 Dev labels are noisy, so don't overfit
 
@@ -69,11 +69,22 @@
 
 ---
 
+### 1.4 Organiser answers (FAQ, 4 Nov) that change the plan
+
+| Question | Answer | What changes |
+|---|---|---|
+| Models and providers | Scoring runs through **OpenRouter**; any listed model, named by its exact id. `json_object` and `seed` support depend on the model. **They run the code once**, and many providers ignore `seed`. | Develop and test on OpenRouter. Feature-detect `json_object`. Never rely on `seed`; determinism comes from the rule layer. Put the exact model id in the write-up. |
+| `loops_scored_from` | **Midnight IST at the start of the day 14 days before the data ends.** The code never sees it; list every loop and the checker drops earlier ones. Earlier weeks are context. | Compute the cutoff exactly and extract only from it (with a 1-day margin). `window_sim` should use the same midnight-IST rule. |
+| `voice_transcript`, `quoted_id` | ~50 voice transcripts in ~17,000 messages, treated as text. **`quoted_id` is null everywhere**, dev and hidden; the brief was wrong. | Hidden size is ~17k, not 15k. Build nothing that depends on quotes; the existing quote handling is harmless but is dead code. |
+
+---
+
 ## 2. Rules and requirements checklist (failing any of these is costly)
 
 - [ ] `run.sh <input_dir> <output.json>`. Keep the interface **identical**. Finish in < 30 min, budgeting ~10 min.
 - [ ] Clean Linux container with **no internet except the LLM endpoint** and **nothing to install**, so use **Python stdlib only** and stay compatible with **Python 3.9**. Locally you have 3.14, so avoid `match`, `X | Y` runtime types, `datetime.UTC` and similar.
 - [ ] Read `LLM_BASE_URL`, `LLM_API_KEY` and `LLM_MODEL` from the environment. **Send nothing anywhere else.** No telemetry, no other downloads.
+- [ ] Scoring goes through **OpenRouter** (FAQ). Name the exact OpenRouter model id in the write-up and the form; that is the model they run. Test the same way: `LLM_BASE_URL=https://openrouter.ai/api/v1` with your own OpenRouter key.
 - [ ] No fine-tuned or self-hosted models. Rules, regexes, embeddings and small local libraries are allowed. Embeddings would mean an extra endpoint the organisers may not support, so **avoid them**.
 - [ ] **Never commit data.** That covers `data/`, `*.zip`, `usage.jsonl`, `output.json`, the LLM cache, silver labels, and **raw message text inside `ai-logs/`** (see §8).
 - [ ] Repo: code + `run.sh` + `WRITEUP.md` (≤ 2 pages) + `ai-logs/`. If private, add **rmaslunia** as a collaborator.
@@ -193,20 +204,20 @@ Apply in priority order, each producing (circle, confidence, reason):
 
 ### 4.5 Open loops (38 pts in total). The core.
 
-**a) Window.** `T_end = max ts`, `W = T_end − 16 days` (14 days plus a 2-day margin; configurable). Extract loops only with source ≥ W. Closure messages are taken until T_end.
+**a) Window.** The hidden key's `loops_scored_from` is **midnight IST at the start of the day 14 days before the data ends** (FAQ), and the code never sees it. So compute it: `cutoff = 00:00 IST of (IST date of max ts − 14 days)`, then extract loops with source ≥ `cutoff − 1 day` (margin; configurable). Loops before the cutoff are dropped by the checker, so listing them costs tokens and earns nothing. Messages before the window are still used as **context** (e.g. what an ask refers to), and closure messages are taken until the end.
 
 **b) Candidate detection (rules, tuned for high recall).** In the window, flag messages that are:
-- **Requests to ME**, in a 1:1 chat or a group where ME is @mentioned, quoted or replied to: pls/please/kindly/can you/could you/send/share/pay/order/book/call/check/lmk/bhej(o|do)/kar do/dena/de do/batao/bolo/chahiye/lagbe/pathao/koro…, plus `?`.
+- **Requests to ME**, in a 1:1 chat or a group where ME is @mentioned or named: pls/please/kindly/can you/could you/send/share/pay/order/book/call/check/lmk/bhej(o|do)/kar do/dena/de do/batao/bolo/chahiye/lagbe/pathao/koro…, plus `?`.
 - **Commitments by ME or by others to ME:** I'll/I will/will do/will send/on it/let me/shall/by <day>/tomorrow/kal/aaj/tonight/kar dunga|dungi/bhej dunga/de dunga/ho jayega/korbo/pathabo/debo…
 - **Deadlines:** due/deadline/before/by + a date or weekday/last date/expires/renewal.
 - **Questions/decisions:** should we/what do you think/which one/kya karna hai/confirm.
 
-Skip forwards, greetings, bare-emoji messages and bare media, and **groups where ME is silent and never @mentioned or quoted** (configurable allow-rules: family-event deadlines). Lexicons live in `lexicons/*.json`, which makes them easy to change in the live correction.
+Skip forwards, greetings, bare-emoji messages and bare media, and **groups where ME is silent and never @mentioned** (configurable allow-rules: family-event deadlines). Lexicons live in `lexicons/*.json`, which makes them easy to change in the live correction.
 
 **c) Chunking and compression.** For each chat that has ≥1 candidate, send the window's transcript in chunks of ≤ ~120 messages / ~4k tokens with 15-message overlap. One line per message:
 `M01234|25 14:57|S2|Pls pay 1200` (short sender aliases, `ME` kept, URLs → `<url>`, bodies cut to 300 chars, media → `[photo]`). Mark candidate ids with `*`. The header gives the chat type and the counterpart's circle from Stage 3, which helps with owner and help decisions.
 
-**d) LLM extraction (temperature 0, fixed seed, JSON output).** The prompt holds the challenge's own definitions (commitment/followup/deadline/question; done/dropped; assist/remind/leave and their "asks before anything leaves the phone" rule), **few-shot examples taken only from the public Meera example** and never from dev data, and strict output rules: `source_msg` must be a listed id; prefer the message where the ask or commitment is made; `closed_by` must be a later id; give a confidence of 0–1 for the status and the help action; one loop per real-world task.
+**d) LLM extraction (temperature 0, JSON output; `seed` sent but not relied on).** The prompt holds the challenge's own definitions (commitment/followup/deadline/question; done/dropped; assist/remind/leave and their "asks before anything leaves the phone" rule), **few-shot examples taken only from the public Meera example** and never from dev data, and strict output rules: `source_msg` must be a listed id; prefer the message where the ask or commitment is made; `closed_by` must be a later id; give a confidence of 0–1 for the status and the help action; one loop per real-world task.
 Output per loop: `{source_msg, type, owner, title, due_text, status, closed_by, status_conf, help_action, help_conf, next_step, needs_yes}`.
 
 **e) Deterministic verification.**
@@ -234,7 +245,7 @@ The LLM's suggestion counts only when it agrees with the table, or when the tabl
 
 **h) No-LLM fallback.** Candidates plus templates become loops (e.g. "Pay …", "Send …"), with status from closure cues and help from the table. Precision is lower, but the run stays fully deterministic and always valid.
 
-**Done when:** on dev, measured on the **deduped key**, loops-found F1 ≥ 0.5 and closed-right ≥ 0.4. Also check the **window-sim** score (last 7 days of dev only).
+**Done when:** on dev, measured on the **deduped key**, loops-found F1 ≥ 0.5 and closed-right ≥ 0.4. Also check the **window-sim** score (dev scored from midnight IST 7 days before its end, the same rule as the hidden key).
 
 ### 4.6 Goals (8 pts)
 1. Candidates over the **whole** input, rules only: ME-authored or ME-addressed messages with aspiration or plan cues (goal, target, plan, want to, by <month>, next year, saving, invest, portfolio, marathon, gym, diet, trip, tickets, renovation, admission, launch, expand, hire, raise…), plus recurring topics (≥3 distinct days or ≥2 chats).
@@ -252,21 +263,21 @@ Use sorted, stable ordering. Run `check.validate`. On any error, drop or repair 
 ## 5. LLM usage: minimal, controlled, cheap
 
 ### 5.1 Determinism
-`temperature=0`, `seed=<const>` where supported, prompt files versioned and hashed, inputs sorted, the same chunking every run, JSON parsing with a repair fallback, and **every LLM output checked by rules**. Store the raw responses in `--debug` mode, which shows exactly what happened. Expect minor provider non-determinism; the rule layer absorbs it. `eval/determinism.sh` runs 3 times and diffs the results.
+`temperature=0`, `seed` sent where the model accepts it (but the organisers run once and many providers ignore it, so never rely on it), prompt files versioned and hashed, inputs sorted, the same chunking every run, JSON parsing with a repair fallback, and **every LLM output checked by rules**. Store the raw responses in `--debug` mode, which shows exactly what happened. Expect minor provider non-determinism; the rule layer absorbs it. `eval/determinism.sh` runs 3 times: the rule-only stages must be byte-identical; the LLM stages are compared by score spread, not bytes.
 
 ### 5.2 Cost plan (target well under $0.01 per 1,000 messages with a mini-class model)
 
-| Stage | Input | Est. tokens (hidden, 15k msgs) |
+| Stage | Input | Est. tokens (hidden, ~17k msgs) |
 |---|---|---|
-| Loops (last 16 days, filtered chats, compressed) | ~3k msgs × ~25 tok + ~1.2k-token prompt × ~40 chunks | ~120–150k in, ~25k out |
+| Loops (from the cutoff, filtered chats, compressed) | ~3k msgs × ~25 tok + ~1.2k-token prompt × ~40 chunks | ~120–150k in, ~25k out |
 | Goals (one call or a few) | ~300–600 candidate lines | ~20k in, ~3k out |
 | Circle tie-break (optional) | ~60 dossiers | ~20k in, ~2k out |
 
 Sending everything naively would be ~450k+ tokens. This plan is about **3× cheaper** and more precise. Report the real figures from `usage.jsonl` in the write-up as $/1k msgs by stage.
 
 ### 5.3 Model choice
-- Use the starter `llm.py` (it logs tokens to `usage.jsonl`). Add retries with backoff, timeouts, `response_format={"type":"json_object"}` with feature-detection and a fallback, a thread pool (6 workers), and a **deadline guard**: after ~20 minutes, stop calling the LLM and use the rule fallback for the remaining chunks.
-- Run a bake-off of 2–3 cheap models that handle Hinglish well (a "mini/flash"-class model from a major provider). Pick the **cheapest one within ~1 point of the best**, and **ask the organisers which models their key supports** before you commit to one.
+- Use the starter `llm.py` (it logs tokens to `usage.jsonl`). Add retries with backoff, timeouts, `response_format={"type":"json_object"}` with feature-detection and a fallback (support depends on the model, not the organisers), a thread pool (6 workers), and a **deadline guard**: after ~20 minutes, stop calling the LLM and use the rule fallback for the remaining chunks.
+- Scoring runs through **OpenRouter** (FAQ): any model it lists can be named, by its exact OpenRouter id. Run a bake-off of 2–3 cheap models there that handle Hinglish well, using free models for development and the paid candidates for final checks. Pick the **cheapest one within ~1 point of the best**, and test `json_object` and `seed` behaviour **on that exact model**. OpenRouter can also report each call's cost in the response, which makes the $/1k msgs figure exact.
 - Never ship the LLM cache, and never read a cache during scoring. Cache in `.cache/` (gitignored) for dev iteration only.
 
 ---
@@ -275,9 +286,9 @@ Sending everything naively would be ~450k+ tokens. This plan is about **3× chea
 
 - `eval/evaluate.py data/dev out.json` → the official `check.score`, **plus** loops precision/recall separately, a circle confusion matrix, org pairings with Jaccard, and FP/FN loop dumps with context lines → `data/reports/` (gitignored).
 - `eval/dedupe_key.py` → a deduped dev key to give a truthful F1.
-- `eval/window_sim.py` → a copy of the dev answers with `loops_scored_from = T_end − 7 days`, which mimics hidden-set scoring.
+- `eval/window_sim.py` → a copy of the dev answers with `loops_scored_from` = midnight IST at the start of the day 7 days before dev ends: the same rule as the hidden key (14 days there).
 - `eval/permute.py` → permutes person, chat and message ids and swaps surnames and org names consistently. **The score must not change.** This proves there's no hard-coding, and it's a strong point to make in the interview.
-- `eval/determinism.sh` → 3 runs, identical output.
+- `eval/determinism.sh` → 3 runs: rule stages identical; LLM stages within a small score spread.
 - **Clean-container test:** `docker run --rm --network none -v "$PWD":/app -w /app python:3.9-slim ./run.sh data/dev /tmp/o.json` (the no-LLM path). Then run once with the network limited to the LLM host. Time it.
 - **Scale test:** concatenate and shift dev 3–4× in time (~15–18k msgs) → check runtime < 10 min and that cost scales as expected.
 - Keep a **score ledger** (`ai-logs/SCORES.md`): date, commit, change, the score of each part, cost. This becomes the backbone of the write-up and the logs.
