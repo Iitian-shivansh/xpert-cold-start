@@ -1,0 +1,38 @@
+{
+  "_doc": [
+    "Cues in a person's own names (1:1 chat name and sender_name variants), matched like group_names.json.",
+    "Each person's cues become a vote for that group type; a group then averages its members' votes.",
+    "An org alias inside a contact name ('Ravi QMP') is a work_internal cue and needs no entry here.",
+    "seed_circle_to_type: what a seeded circle says about the groups that person is in. null = no signal",
+    "  (a spouse is in every kind of group: trips, the kitchen group, the family group; a vendor can be",
+    "  a work supplier or a personal one, like a tailor)."
+  ],
+  "family": ["didi", "di", "bhaiya", "bhai", "bhaisahab", "bhabhi", "jiju", "jijaji", "mama", "mami", "mamaji",
+             "mausi", "mausa", "masi", "bua", "fufa", "chacha", "chachi", "chachu", "tauji", "taiji", "nana",
+             "nani", "dada", "dadi", "mom", "mummy", "maa", "papa", "dad", "pa", "baba", "sis", "bro", "aunty",
+             "aunt", "uncle", "cousin", "beta", "beti", "bhanja", "bhanji", "bhatija", "bhatiji", "sasur",
+             "saas", "devar", "nanad", "❤", "❤️"],
+  "home_ops": ["driver", "maid", "cook", "maharaj", "bai", "plumber", "electrician", "carpenter", "painter",
+               "guard", "watchman", "security", "dhobi", "istri", "mali", "gardener", "society", "building",
+               "home", "milkman", "doodhwala", "newspaper", "car wash", "cleaner", "nanny", "ayah", "tutor"],
+  "friends": [],
+  "work_internal": ["office", "hr", "accounts", "intern"],
+  "work_client": ["client", "ca", "vendor", "supplier"],
+  "community": [],
+  "other": [],
+  "seed_circle_to_type": {
+    "spouse": null,
+    "parent": "family",
+    "child": "family",
+    "sibling": "family",
+    "relative": "family",
+    "friend": "friends",
+    "colleague": "work_internal",
+    "partner": "work_internal",
+    "client": "work_client",
+    "vendor": null,
+    "staff": "home_ops",
+    "acquaintance": null,
+    "other": null
+  }
+}

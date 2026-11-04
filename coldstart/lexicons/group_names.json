@@ -1,0 +1,53 @@
+{
+  "_doc": [
+    "Name cues for group typing (plan 4.1), matched on the cleaned, lower-cased group name.",
+    "strong / weak: words or phrases matched as whole words; a trailing s is optional, so 'sister' also matches 'sisters'.",
+    "A cue with no letters or digits (an emoji) matches anywhere in the name.",
+    "patterns: Python regexes searched in the lower-cased name; they count as strong.",
+    "Weights live in coldstart/config.py (GT_NAME_STRONG, GT_NAME_WEAK). Edit, then re-run: py -m coldstart.contacts data/dev"
+  ],
+  "family": {
+    "strong": ["family", "fam", "familia", "parivar", "siblings", "sibling", "sister", "sis", "brother", "bro",
+               "cousin", "husband", "wives", "in-laws", "inlaws", "mom", "mummy", "papa", "dad", "nani", "dadi",
+               "nana", "dada", "mama", "mausi", "bua", "chacha", "chachi", "khandaan", "👪", "👨‍👩‍👧", "👨‍👩‍👧‍👦"],
+    "weak": ["kids", "ghar"],
+    "patterns": []
+  },
+  "friends": {
+    "strong": ["friends", "buddies", "gang", "squad", "besties", "pals", "dosti", "reunion", "batchmates"],
+    "weak": ["trip", "tour", "trek", "holiday", "vacation", "party", "pickle ball", "pickleball", "badminton",
+             "tennis", "table tennis", "football", "cricket", "golf", "squash", "cycling", "running", "runners",
+             "poker", "movie", "batch", "alumni", "school", "college", "class of"],
+    "patterns": ["\\b(19|20)\\d\\d\\b"]
+  },
+  "work_internal": {
+    "strong": ["operations", "ops", "internal", "finance", "accounts", "payroll", "hr", "management", "mgmt",
+               "leadership", "founders only", "core team", "staff", "employees", "sales team", "tech team"],
+    "weak": ["team", "office", "project", "sprint", "standup", "marketing", "sales", "growth", "metrics",
+             "reporting", "dashboard"],
+    "patterns": []
+  },
+  "work_client": {
+    "strong": [],
+    "weak": ["client", "clients", "onboarding", "campaign", "agency"],
+    "patterns": []
+  },
+  "community": {
+    "strong": ["community", "circle", "forum", "connect", "founders", "network", "networking", "club",
+               "association", "chapter", "collective", "meetup", "summit", "marketers", "entrepreneurs",
+               "alumni network", "society", "members", "rwa", "residents"],
+    "weak": ["group", "d2c", "d2b", "startup", "startups", "cohort", "announcements"],
+    "patterns": []
+  },
+  "home_ops": {
+    "strong": ["kitchen", "carpool", "car pool", "maid", "driver", "cook", "groceries", "grocery", "household",
+               "house help", "laundry", "maintenance", "plumber", "electrician", "school bus", "pickup", "🥕", "🛒"],
+    "weak": ["home", "ghar", "flat", "apartment", "tower", "block"],
+    "patterns": ["(?<![a-z0-9])\\d{1,4}\\s?[a-h](?![a-z0-9])"]
+  },
+  "other": {
+    "strong": [],
+    "weak": [],
+    "patterns": []
+  }
+}

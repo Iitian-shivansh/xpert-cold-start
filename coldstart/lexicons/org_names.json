@@ -1,0 +1,21 @@
+{
+  "_doc": [
+    "How a group name relates to ME's own organisations (seed 'organisations' + their aliases).",
+    "separators: regex that splits a name into segments, e.g. 'Brand: Org - Service' -> Brand | Org | Service.",
+    "  '&' and '.' are deliberately not separators: they appear inside brand names.",
+    "service_words: removed from a segment before deciding whether it is a brand ('Org ads' -> 'Org').",
+    "A group is a client group when one segment is only an org alias and another segment is left over as a brand.",
+    "A segment that contains any work_internal or community cue word (group_names.json) is never a brand.",
+    "alias_stopwords: never used as an org alias on their own (first-token aliases like 'the', 'india').",
+    "generic_brand_words: a leftover segment made only of these words is not a brand."
+  ],
+  "separators": "\\s*(?::|<>|<->|<=>|\\|\\||\\||\\s[x×]\\s|×|\\s[-–—]\\s|\\s/\\s|\\s\\+\\s)\\s*",
+  "service_words": ["ad targeting", "ads", "ad", "advertising", "marketing", "smm", "seo", "sem", "social media",
+                    "performance", "performance marketing", "campaigns", "campaign",
+                    "creatives", "creative", "branding", "design", "content", "strategy", "partnership",
+                    "collab", "collaboration", "x", "and", "with", "the", "team", "group", "chat"],
+  "alias_stopwords": ["the", "india", "indian", "group", "company", "co", "pvt", "ltd", "private", "limited",
+                      "llp", "inc", "labs", "studio", "studios", "global", "solutions", "services", "tech",
+                      "media", "digital", "home", "my", "new"],
+  "generic_brand_words": ["new", "old", "official", "main", "general", "updates", "update", "info", "1", "2", "3"]
+}

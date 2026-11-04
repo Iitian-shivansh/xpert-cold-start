@@ -17,3 +17,31 @@ HANDLE_REPLY_WEIGHT = 0.5     # a reply is worth half a chat of coverage
 HANDLE_SELF_PENALTY = 1.0     # people rarely @ themselves: each self-mention costs this much
 HANDLE_MIN_MARGIN = 1.0       # the winner must beat the runner-up by this, otherwise unresolved
 HANDLE_MIN_MENTIONS = 2       # one mention is never enough evidence
+
+# --- dossiers (coldstart/contacts.py, plan 4.1) ---------------------------------
+ME_REPLY_WINDOW_S = 24 * 3600  # ME answering a person's message within this counts as a reply
+
+# --- group typing (coldstart/contacts.py, plan 4.1) -----------------------------
+# Every signal adds a weight to one type; the highest total wins. Cue lists: coldstart/lexicons/.
+GT_OTHER_BASE = 1.0           # "other" starts here, so a group needs real evidence to be typed
+GT_NAME_STRONG = 3.0          # a strong name cue ("family", "kitchen", "community")
+GT_NAME_WEAK = 1.0            # a weak name cue ("home", "team", "trip")
+GT_NAME_SURNAME = 2.0         # the name contains ME's or a member's surname ("Sharmas", "Verma family")
+GT_ORG_ALIAS = 2.0            # the name contains ME's org alias, without client structure -> work_internal
+GT_ORG_INTERNAL = 2.0         # extra: org alias plus an internal word ("<Org> Operations")
+GT_CLIENT_STRUCT = 4.0        # "<Brand>: <Org> - service" and its variants -> work_client
+GT_SURNAME_SHARE = 3.0        # x share of named members carrying ME's surname -> family
+GT_SURNAME_MIN = 2            # ... and at least this many of them (one shared surname can be chance)
+GT_SEED_SHARE = 3.0           # x share of members with a seeded circle pointing at a type
+GT_PERSON_CUE_SHARE = 2.0     # x share of members whose own name carries a cue ("didi", "driver", "Ravi QMP")
+GT_PROPAGATE = 3.0            # pass 2: x share of members typed confidently elsewhere (other groups)
+GT_PROPAGATE_MARGIN = 1.5     # a pass-1 group counts as "confident" when it wins by at least this
+GT_LARGE_SILENT = 1.5         # large group where ME never writes -> community
+GT_LARGE_MIN = 12             # "large" = at least this many participants (incl. ME)
+# Types that spread to a member's other groups in pass 2. Not community: sharing a 300-person
+# forum with someone says nothing about the small group you are both in.
+GT_PROPAGATE_TYPES = ("family", "friends", "work_internal", "work_client", "home_ops")
+# A strong home_ops name cue (flat numbers, kitchen, carpool) and no family name cue: family votes
+# from members (surname, seed, contact cues, pass 2) are multiplied by this. "7A & 5B" with two
+# family members in it is about running the house.
+GT_HOME_NAME_FAMILY_FACTOR = 0.5
