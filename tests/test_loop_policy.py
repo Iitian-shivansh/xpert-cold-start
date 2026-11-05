@@ -1,0 +1,167 @@
+"""Status and help policy (plan 4.5 f-g, coldstart/loops/policy.py). Synthetic rows use invented names only;
+ME is "Tovin Zarkle". The last class runs the hand-labelled public example's own labels through the policy."""
+import json
+import unittest
+from pathlib import Path
+
+from coldstart import contacts
+from coldstart.corpus import build_corpus
+from coldstart.io import load_input
+from coldstart.loops import extract, policy, verify
+
+from tests.test_loop_verify import Data, Override, loop
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def decide(c, x):
+    return policy.decide(c, x, c.now_ts)
+
+
+class Status(unittest.TestCase):
+    def setUp(self):
+        d = Data()
+        d.chat("C1", ["P1"], group=False)
+        self.ask = d.add("C1", "P1", "Pls pay the plumber 1200")
+        self.paid = d.add("C1", "ME", "Paid, check once")
+        self.notyet = d.add("C1", "ME", "Not paid yet, will do tonight")
+        self.photo = d.add("C1", "ME", "[photo]")
+        self.ok = d.add("C1", "ME", "ok")
+        self.q = d.add("C1", "P1", "Did the courier come?")
+        self.yes = d.add("C1", "ME", "yes")
+        self.later = d.add("C1", "ME", "Let me think, will tell you later")
+        self.reply = d.add("C1", "ME", "The society office can do Sunday morning")
+        self.cancel = d.add("C1", "P1", "Never mind, my brother sorted it")
+        self.c = d.corpus()
+
+    def status(self, src, closed, proposed="done", conf=0.9, **kw):
+        return decide(self.c, loop(self.c, src, status=proposed, closed=closed, status_conf=conf, **kw))["status"]
+
+    def test_closure_cue_keeps_done(self):
+        self.assertEqual(self.status(self.ask, self.paid), "done")
+
+    def test_not_yet_and_later_veto_done(self):
+        self.assertEqual(self.status(self.ask, self.notyet), "open")
+        self.assertEqual(self.status(self.q, self.later, typ="question"), "open")
+
+    def test_no_closing_message_or_low_confidence_is_open(self):
+        self.assertEqual(self.status(self.ask, None), "open")
+        self.assertEqual(self.status(self.ask, self.paid, conf=0.6), "open")      # p must be > 2/3
+        self.assertEqual(self.status(self.ask, self.paid, conf=0.7), "done")
+
+    def test_media_from_the_owner_after_a_pay_ask(self):
+        self.assertEqual(self.status(self.ask, self.photo), "done")
+        self.assertEqual(self.status(self.q, self.photo, title="Fix the gate"), "open")     # not a pay/send ask
+
+    def test_bare_ok_closes_only_a_question(self):
+        self.assertEqual(self.status(self.ask, self.ok), "open")
+        self.assertEqual(self.status(self.q, self.yes, typ="question"), "done")
+
+    def test_substantive_reply_counts_unless_cues_are_required(self):
+        self.assertEqual(self.status(self.ask, self.reply, title="Book the hall"), "done")
+        with Override(STATUS_DONE_NEEDS_CUE=True):
+            self.assertEqual(self.status(self.ask, self.reply, title="Book the hall"), "open")
+
+    def test_dropped_needs_a_cancel_cue(self):
+        self.assertEqual(self.status(self.ask, self.cancel, proposed="dropped"), "dropped")
+        self.assertEqual(self.status(self.ask, self.reply, proposed="dropped"), "open")
+
+    def test_open_stays_open_and_closed_by_is_cleared(self):
+        x = decide(self.c, loop(self.c, self.ask, status="done", closed=self.notyet))
+        self.assertEqual((x["status"], x["closed_by"]), ("open", None))
+
+    def test_switch_off_leaves_the_model_alone(self):
+        x = loop(self.c, self.ask, status="done", closed=self.notyet, help="assist")
+        with Override(LOOP_STATUS_POLICY=False):
+            out = policy.apply(self.c, [x], self.c.now_ts)
+        self.assertEqual((out[0]["status"], out[0]["help"]), ("done", "assist"))
+
+
+class Help(unittest.TestCase):
+    def setUp(self):
+        d = Data()
+        d.chat("C1", ["P1"], group=False)
+        self.a = d.add("C1", "P1", "Can you look at the bill")
+        self.b = d.add("C1", "P1", "I was in hospital, can we talk this week")
+        self.c = d.corpus()
+
+    def help(self, src=None, **kw):
+        x = decide(self.c, loop(self.c, src or self.a, **kw))
+        return x["help"], x
+
+    def test_someone_elses_loop_is_left(self):
+        self.assertEqual(self.help(owner="P1", title="Qel sends the bill")[0], "leave")
+
+    def test_waiting_on_someone_overdue_is_a_reminder(self):
+        self.assertEqual(self.help(owner="P1", typ="followup", title="Qel sends the bill", due="2026-08-01")[0], "remind")
+
+    def test_personal_is_left_even_with_a_date(self):
+        self.assertEqual(self.help(self.b, title="Talk to Qel", due="2030-01-01")[0], "leave")
+
+    def test_prep_the_assistant_can_do_is_assist(self):
+        h, x = self.help(title="Book train tickets to the hills")
+        self.assertEqual(h, "assist")
+        self.assertTrue(x["needs_yes"])                      # booking leaves the phone
+
+    def test_me_with_a_date_is_a_reminder_the_day_before(self):
+        h, x = self.help(title="Approve the bill", due="2030-01-10")
+        self.assertEqual(h, "remind")
+        self.assertEqual(x["remind_at"], "2030-01-09T10:00:00+05:30")
+
+    def test_due_today_or_past_is_reminded_soon_after_the_data_ends(self):
+        h, x = self.help(title="Approve the bill", due="2026-08-01")
+        end = self.c.by_id[self.a].dt
+        self.assertEqual(h, "remind")
+        self.assertGreater(x["remind_at"], end.isoformat())
+
+    def test_undecided_table_needs_the_model_over_twice_as_sure_as_leave(self):
+        self.assertEqual(self.help(title="Approve the bill", help="remind", help_conf=0.7)[0], "remind")
+        self.assertEqual(self.help(title="Approve the bill", help="remind", help_conf=0.6)[0], "leave")
+        self.assertEqual(self.help(title="Approve the bill", help=None)[0], "leave")
+
+    def test_a_talk_with_a_date_is_a_reminder_whoever_owns_it(self):
+        self.assertEqual(self.help(owner="P1", title="Qel discusses the budget with ME", due="2030-01-10")[0], "remind")
+        self.assertEqual(self.help(owner="P1", title="Qel discusses the budget with ME")[0], "leave")    # no date
+
+    def test_mes_own_question_waits_for_the_answer(self):
+        d = Data()
+        d.chat("C1", ["P1"], group=False)
+        q = d.add("C1", "ME", "Which date should I book your train?")
+        c = d.corpus()
+        self.assertEqual(decide(c, loop(c, q, title="Book the train once Qel picks a date"))["help"], "leave")
+
+    def test_assist_words_are_read_from_the_title_only(self):
+        d = Data()
+        d.chat("C1", ["P1"], group=False)
+        m = d.add("C1", "P1", "I find the cook rude, can you take over his salary")
+        c = d.corpus()
+        self.assertEqual(decide(c, loop(c, m, title="Take over the cook's salary"))["help"], "leave")
+
+    def test_closed_loops_get_no_help(self):
+        self.assertIsNone(decide(self.c, loop(self.c, self.a, status="done", closed=None, owner="P1"))["help"] and None)
+
+    def test_output_carries_remind_at(self):
+        x = decide(self.c, loop(self.c, self.a, title="Approve the bill", due="2030-01-10"))
+        self.assertEqual(extract.to_output(x)["help"], {"action": "remind", "remind_at": "2030-01-09T10:00:00+05:30"})
+
+
+class HandLabelledExample(unittest.TestCase):
+    """The public example's labels, as if the model had proposed them, come out unchanged: status and help."""
+
+    def test_policy_keeps_the_examples_status_and_help(self):
+        c = build_corpus(*load_input(ROOT / "example"))
+        types = contacts.type_groups(c, contacts.build_dossiers(c))
+        key = json.loads((ROOT / "example" / "answers" / "answers.json").read_text(encoding="utf-8"))["open_loops"]
+        for pick in (0, -1):
+            loops = [loop(c, k["source_msgs"][pick], owner=k["owner"] or "ME", title=k.get("title") or "x",
+                          typ=k["type"], status=k["status"], closed=(k.get("closing_msgs") or [None])[0],
+                          due=(k.get("due") or "")[:10] or None, key=k) for k in key]
+            for x in verify.apply(c, loops, types):
+                k = x["key"]
+                self.assertEqual(x["status"], k["status"], (x["source_msg"], x["policy_why"]))
+                if k["status"] == "open":
+                    self.assertEqual(x["help"], k["help"], (x["source_msg"], x["policy_why"]))
+
+
+if __name__ == "__main__":
+    unittest.main()

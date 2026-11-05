@@ -12,9 +12,10 @@ and reasoning setting); --prompt / --chars-per-token / --model / --reasoning pin
 Printed (ids and counts only, never message text):
   1. the loop scores after each rule step (check.score, dedup key and window-sim key), with the
      alternative source-choice variant as an extra row;
-  2. a false-positive breakdown: owner x "chat has a key loop" first, then one category per FP;
-  3. a false-negative breakdown by why it was missed;
-  4. with --silent-family: how many candidates (and chunk lines) ME-silent family groups would add.
+  2. status on matched loops before / after the status policy, with the policy's reasons;
+  3. a false-positive breakdown: owner x "chat has a key loop" first, then one category per FP;
+  4. a false-negative breakdown by why it was missed;
+  5. with --silent-family: how many candidates (and chunk lines) ME-silent family groups would add.
 """
 import argparse
 import json
@@ -39,10 +40,11 @@ STEPS = [
     ("S7: id checks + same-source dedupe", {"LOOP_DROP_GROUP_OTHER_OWNER": False, "LOOP_REQUIRE_MARKED_SOURCE": False,
                                             "LOOP_DROP_ME_ASKED_OTHER": False, "LOOP_SOURCE_CHOICE": None,
                                             "LOOP_MIN_CONF": None, "LOOP_BURST_S": 0, "LOOP_BURST_MSGS": 3,
-                                            "LOOP_DEDUPE_HOURS": 0}),
+                                            "LOOP_DEDUPE_HOURS": 0, "LOOP_STATUS_POLICY": False}),
     ("+ drop others' loops in non-family groups", {"LOOP_DROP_GROUP_OTHER_OWNER": True}),
     ("+ source choice: request (plan)", {"LOOP_SOURCE_CHOICE": "request"}),
     ("+ dedupe same task within 48 h", {"LOOP_DEDUPE_HOURS": 48}),
+    ("+ status/help policy (4.5 f-g)", {"LOOP_STATUS_POLICY": True}),
 ]
 VARIANTS = [
     # label, the step it builds on, overrides on top of that step (shown under it, not carried forward)
@@ -55,7 +57,9 @@ VARIANTS = [
     ("  (variant) + loop_conf >= 0.8", 3, {"LOOP_MIN_CONF": 0.8}),
     ("  (variant) + loop_conf >= 0.9", 3, {"LOOP_MIN_CONF": 0.9}),
     ("  (variant, off) + drop ME's asks to others", 3, {"LOOP_DROP_ME_ASKED_OTHER": True}),
+    ("  (variant, off) done needs a closure cue", 4, {"STATUS_DONE_NEEDS_CUE": True}),
 ]
+DEDUPE_STEP = 3      # the variants above build on this step
 
 
 def replay(c, cm, types, prompt, model, reasoning, chats=None):
@@ -122,6 +126,7 @@ def run_steps(c, raw, types, start_ts, base, keys, messages, seed):
         rows.append((label, score(base, loops, keys, messages, seed)))
         snaps.append((dict(cur), loops))
     for label, at, over in sorted(VARIANTS, key=lambda v: -v[1]):
+        at = min(at, len(snaps) - 1)
         conf = dict(snaps[at][0])
         conf.update(over)
         old = with_overrides(conf)
@@ -259,6 +264,22 @@ def silent_family(c, types, cm):
     return fam_silent, extra
 
 
+def status_table(c, before, after, key):
+    """Status on matched loops, key -> ours, before and after the policy; then why the policy changed each one."""
+    def conf(loops):
+        return Counter((key[j]["status"], loops[i]["status"]) for i, j in match(loops, key).items())
+    b, a = conf(before), conf(after)
+    print("\nStatus on matched loops, key -> ours (before policy / after):")
+    for k in sorted(set(b) | set(a)):
+        print("    %-16s %3d / %-3d" % ("%s -> %s" % k, b[k], a[k]))
+    wrong_done = lambda cm: sum(v for (ks, os_), v in cm.items() if ks == "open" and os_ != "open")
+    print("  false closures (key open, ours done/dropped): %d -> %d" % (wrong_done(b), wrong_done(a)))
+    why = Counter(w for x in after for w in x.get("policy_why", []) if not w.startswith("help "))
+    helps = Counter(w.split(":")[0] + ":" + w.split(":")[1] for x in after for w in x.get("policy_why", []) if w.startswith("help "))
+    print("  status reasons on all %d loops: %s" % (len(after), dict(why.most_common())))
+    print("  help on open loops: %s" % dict(helps.most_common()))
+
+
 def example_check(path):
     """The hand-labelled example's own loops, as if the model had found them, through every rule in order.
     A rule that drops or moves one of them contradicts the hand-labeller. Run for each accepted source."""
@@ -276,7 +297,9 @@ def example_check(path):
             loops.append({"source_msg": s, "chat_id": k["chat_id"], "ts": m.ts, "type": k["type"],
                           "owner": k["owner"] or "ME", "title": k.get("title") or "", "status": k["status"],
                           "closed_by": (k.get("closing_msgs") or [None])[0], "status_conf": 1.0,
-                          "marked": s in marked, "key_sources": set(k["source_msgs"])})
+                          "due": (k.get("due") or "")[:10] or None, "help": None, "help_conf": None,
+                          "next_step": None, "needs_yes": None,
+                          "marked": s in marked, "key_sources": set(k["source_msgs"]), "key": k})
         ctx = rules.Context(c, types, None, {})
         cur = loops
         problems = []
@@ -289,7 +312,16 @@ def example_check(path):
                     problems.append("%s dropped %s" % (name, before[id(x)]))
                 elif id(x) in after and x["source_msg"] != before[id(x)] and x["source_msg"] not in x["key_sources"]:
                     problems.append("%s moved %s to %s (not an accepted source)" % (name, before[id(x)], x["source_msg"]))
-        print("  %s source of each loop: %d kept, %s" % (which, len(cur), "; ".join(problems) or "no rule drops or misplaces any"))
+        for x in cur:
+            k = x["key"]
+            if x["status"] != k["status"]:
+                problems.append("status %s -> %s on %s (%s)" % (k["status"], x["status"], x["source_msg"],
+                                                                "; ".join(x.get("policy_why", []))))
+            elif k["status"] == "open" and k.get("help") and x.get("help") != k["help"]:
+                problems.append("help %s -> %s on %s (%s)" % (k["help"], x.get("help"), x["source_msg"],
+                                                            "; ".join(x.get("policy_why", []))))
+        print("  %s source of each loop: %d kept, %s" % (which, len(cur), "; ".join(problems) or
+                                                         "no rule drops, misplaces or mislabels any (status and help too)"))
 
 
 def main(argv=None):
@@ -347,6 +379,7 @@ def main(argv=None):
     s7 = snaps[0][1]
     raw_matched = set(match(s7, key).values())
     final = snaps[-1][1]
+    status_table(c, snaps[DEDUPE_STEP][1], final, key)
     fp_fn(c, final, key, chs, s7, raw_matched, types, args.ids)
     if args.silent_family:
         silent_family(c, types, cm)

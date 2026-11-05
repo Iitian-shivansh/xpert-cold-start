@@ -14,8 +14,8 @@ What is checked here, so the output never points at something the model wasn't g
     model's due_text, never from a date the model computed, and only when due_text is really in that
     chat's lines of the chunk (else both are dropped).
 Then coldstart/loops/verify.py runs the deterministic rules of plan 4.5 e (group owner, source choice,
-dedupe). Status and help are the model's for now. The asymmetric status/help policies (4.5 f-g) and the
-no-LLM fallback (4.5 h) come later; until then a chunk that fails or misses the deadline yields no loops.
+dedupe) and, last, the asymmetric status/help policy of 4.5 f-g (coldstart/loops/policy.py). The no-LLM
+fallback (4.5 h) comes later; until then a chunk that fails or misses the deadline yields no loops.
 
 Env (dev only): COLDSTART_LOOP_CHATS=C01,C05 sends only those chats; COLDSTART_LOOP_MAX_CHUNKS=N sends
 only the first N chunks. CLI: python -m coldstart.loops.extract data/dev --dry-run [--dump N]
@@ -198,6 +198,8 @@ def to_output(x):
             if x["next_step"]:
                 h["next_step"] = " ".join(x["next_step"].split())[:200]
             h["needs_yes"] = True if x["needs_yes"] is None else x["needs_yes"]
+        elif act == "remind" and x.get("remind_at"):
+            h["remind_at"] = x["remind_at"]
         elif act == "remind" and x["due"]:
             h["remind_at"] = _remind_at(x["due"])
         o["help"] = h

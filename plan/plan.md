@@ -232,6 +232,7 @@ Output per loop: `{source_msg, type, owner, title, due_text, status, closed_by, 
 - `done` only if `closed_by` exists **and** (it contains a closure cue — done, paid, sent, booked, ordered, received, ho gaya, kar diya, bhej diya, hoye geche — or it's a MEDIA reply from the owner after a pay/send request) **and** `status_conf ≥ τ_done`. Tune τ on dev; the start point follows from p > 2/3.
 - `dropped` only with explicit cancel cues (never mind, no need, cancel, rehne do, chhodo, lagbe na, coach gave me one) **and** high confidence.
 - Otherwise `open`.
+  *(S10 result, D10: built in `coldstart/loops/policy.py`. Cues **veto** a done ("not yet", "later", a bare ok to a non-question) rather than being required: requiring them cost 3 right dones on dev for 1 false one, and most of the model's no-cue dones are real closures. The dev key's done→open misses mostly have no visible closure at all, so they are left alone. Thresholds 2/3 in `config.py`.)*
 
 **g) Help policy (a decision table, leave by default).**
 
@@ -245,6 +246,7 @@ Output per loop: `{source_msg, type, owner, title, due_text, status, closed_by, 
 | Otherwise / LLM help_conf low | `leave` |
 
 The LLM's suggestion counts only when it agrees with the table, or when the table is undecided and `P(action) > 2·P(leave)`.
+*(S10 result, D10: the table is in `policy.decide`. It matches all 5 of Meera's help labels. Dev is scored against the user's hand labels in `data/silver/help.json` with `eval/help_labels.py`: 0.25 on dedup after adding two rows (a talk with a date → remind; ME's own question → leave) and reading assist words from the title only.)*
 
 **h) No-LLM fallback.** Candidates plus templates become loops (e.g. "Pay …", "Send …"), with status from closure cues and help from the table. Precision is lower, but the run stays fully deterministic and always valid.
 

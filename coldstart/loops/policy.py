@@ -1,0 +1,161 @@
+"""Status and help policy for loops (plan 4.5 f-g): asymmetric, rules first, the model's opinion second.
+
+    decide(c, loop, end_ts)    -> sets loop["status"], ["closed_by"], ["help"], ["remind_at"], ["policy_why"]
+    apply(c, loops, end_ts)    -> the same for every loop (verify.py runs it as the last rule)
+
+Why the thresholds are what they are (check.py, D10):
+  closed right: a right status earns 1, "done" or "dropped" on a loop that is still open costs 1, and "open"
+                on a finished loop costs 0. Saying done earns p - (1 - p) against open's (1 - p), so done
+                only when p > 2/3 (STATUS_DONE_MIN_P; dropped the same, STATUS_DROP_MIN_P).
+  help:         the right action earns 1, assist or remind where the key says leave costs 1, and leave where
+                it says assist/remind costs 0. So act only when P(action) > 2 x P(leave) (HELP_ACT_OVER_LEAVE).
+                With the model's help_conf c for its action and at most 1 - c left for leave, that is
+                c > 2 (1 - c), i.e. c > 2/3.
+
+The model's confidences are near-useless on their own (dev: every done it gave was rated 0.9-0.95, right or
+wrong), so the thresholds are a floor, and what decides is whether the closing message shows it:
+  done     the model's closing message has a closure cue ("paid", "booked", "bhej diya", "hoye geche"), or is
+           media from the owner after a pay/send ask, or (unless STATUS_DONE_NEEDS_CUE) is any substantive
+           reply. Vetoed by "not yet" / "later" cues, and by a bare ok / thumbs-up when the source asked no
+           question ("call me back" -> "ok" accepts the task, it doesn't close it).
+  dropped  the closing message has a cancel cue ("never mind", "rehne do", "lagbe na").
+Cue lists: coldstart/lexicons/loop_status.json.
+"""
+import re
+from datetime import datetime, timedelta, time as dtime
+from functools import lru_cache
+
+from .. import config, lexicon, text
+from . import candidates as cand_mod
+
+
+# --------------------------------------------------------------------------- cue helpers
+@lru_cache(maxsize=None)
+def _lists():
+    d = lexicon.load("loop_status")
+    return {cat: ([w for lang, ws in spec.items() if lang != "patterns" for w in ws],
+                  [re.compile(p) for p in spec.get("patterns", [])]) for cat, spec in d.items()}
+
+
+def reload():
+    _lists.cache_clear()
+    lexicon.reload()
+
+
+def has(cat, folded):
+    """Does the folded text carry a cue of this category?"""
+    words, pats = _lists().get(cat, ([], []))
+    return bool(lexicon.find(words, folded)) or any(p.search(folded) for p in pats)
+
+
+def _is_media(m):
+    return m.media is not None or m.kind in ("image_caption", "document")
+
+
+def _by_owner(m, owner):
+    return m.is_me if owner == "ME" else m.sender_id == owner
+
+
+def _is_question(m):
+    """The source asks something, so a bare "yes" / "ok" answers it."""
+    return bool(m.text) and ("?" in m.text or "question" in cand_mod.cues_of(m.low, m.ts))
+
+
+def _loop_text(c, x):
+    """Title plus the source message, folded: what the help table reads."""
+    m = c.by_id.get(x["source_msg"])
+    return text.fold(x.get("title") or "") + "\n" + (m.low if m and m.text else "")
+
+
+def _remind_at(due_iso, end_ts):
+    """due - 1 day at HELP_REMIND_HOUR IST, but never earlier than HELP_REMIND_SOON_H hours after the data ends
+    (a due date today, or already past)."""
+    soon = datetime.fromtimestamp(end_ts, config.IST) + timedelta(hours=config.HELP_REMIND_SOON_H)
+    if not due_iso:
+        return soon.replace(minute=0, second=0, microsecond=0).isoformat()
+    d = datetime.strptime(due_iso, "%Y-%m-%d").date() - timedelta(days=1)
+    at = datetime.combine(d, dtime(config.HELP_REMIND_HOUR, 0), config.IST)
+    return max(at, soon.replace(minute=0, second=0, microsecond=0)).isoformat()
+
+
+# --------------------------------------------------------------------------- the policy
+def decide(c, x, end_ts):
+    """Final status and help for one loop. The model proposed x["status"], x["closed_by"], x["help"] and their
+    confidences; the rules below keep what the chat shows and fall back to "open" / "leave" otherwise."""
+    why = []
+    proposed, closer_id, p = x["status"], x.get("closed_by"), x.get("status_conf")
+    closer = c.by_id.get(closer_id) if closer_id else None
+    low = closer.low if closer is not None and closer.has_text else ""     # a bare [photo] has no text
+
+    # ---- status: done / dropped only with a closing message that shows it (plan 4.5 f) -------------
+    status, src = "open", c.by_id[x["source_msg"]]
+    if proposed in ("done", "dropped"):
+        bar = config.STATUS_DONE_MIN_P if proposed == "done" else config.STATUS_DROP_MIN_P
+        if closer is None:
+            why.append("%s->open: no closing message" % proposed)
+        elif p is not None and p <= bar:
+            why.append("%s->open: status_conf %.2f <= %.2f" % (proposed, p, bar))
+        elif proposed == "dropped":
+            if low and has("dropped", low):
+                status, rule = "dropped", "cancel cue"
+            else:
+                why.append("dropped->open: the closing message cancels nothing")
+        elif low and (has("not_yet", low) or has("defer", low)):
+            why.append("done->open: the closing message says not yet / later")
+        elif low and has("done", low):
+            status, rule = "done", "closure cue"
+        elif _is_media(closer) and _by_owner(closer, x["owner"]) and has("pay_send", _loop_text(c, x)):
+            status, rule = "done", "media from the owner after a pay/send ask"
+        elif config.STATUS_DONE_NEEDS_CUE:
+            why.append("done->open: no closure cue in the closing message")
+        elif not low or (cand_mod.is_ack_only(closer) and not _is_question(src)):
+            why.append("done->open: a bare ok / media is not a closure (the source asked no question)")
+        else:
+            status, rule = "done", "substantive reply, no veto"
+        if status != "open":
+            why.append("%s: %s" % (status, rule))
+
+    # ---- help: a decision table, leave by default (plan 4.5 g) ---------------------------------------
+    action = remind_at = None
+    if status == "open":
+        body = _loop_text(c, x)
+        overdue = bool(x.get("due")) and x["due"] < datetime.fromtimestamp(end_ts, config.IST).date().isoformat()
+        title = text.fold(x.get("title") or "")
+        if x["owner"] != "ME" and x["type"] == "followup" and overdue:
+            action, rule = "remind", "ME waits on someone, overdue"
+        elif has("personal", body):
+            action, rule = "leave", "personal"
+        elif x.get("due") and has("talk", body):
+            action, rule = "remind", "a talk or meeting ME has to be in, with a date"
+        elif x["owner"] != "ME":
+            action, rule = "leave", "someone else owns it"
+        elif src.is_me and _is_question(src):
+            action, rule = "leave", "ME asked and waits for the answer"
+        elif has("assist", title):
+            action, rule = "assist", "ME owns, private reversible prep"
+        elif x.get("due") or x["type"] == "deadline":
+            action, rule = "remind", "ME owns, only ME can do it, has a date"
+        else:
+            # The table is undecided: the model's action counts only when P(action) > ratio x P(leave).
+            a, q, r = x.get("help"), x.get("help_conf"), config.HELP_ACT_OVER_LEAVE
+            if a in ("assist", "remind") and q is not None and q > r * (1 - q):
+                action, rule = a, "table undecided, model %s at %.2f" % (a, q)
+            else:
+                action, rule = "leave", "table undecided, model not sure enough"
+        why.append("help %s: %s" % (action, rule))
+        if action == "remind":
+            remind_at = _remind_at(x.get("due"), end_ts)
+        if action == "assist" and x.get("needs_yes") is None:
+            x["needs_yes"] = has("outward", body)
+
+    x.update(status=status, closed_by=closer_id if status != "open" else None, help=action, remind_at=remind_at,
+             policy_why=why)
+    return x
+
+
+def apply(c, loops, end_ts):
+    if not config.LOOP_STATUS_POLICY:
+        return loops
+    for x in loops:
+        decide(c, x, end_ts)
+    return loops

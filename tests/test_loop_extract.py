@@ -164,7 +164,8 @@ class Verify(unittest.TestCase):
         out, _ = self.run_with([{"source_msg": "M018", "type": "deadline", "owner": "ME", "title": "Deck",
                                  "due_text": "due Friday", "status": "open", "help": "remind"}])
         self.assertEqual(out[0]["due"], "2026-10-23")
-        self.assertEqual(out[0]["help"]["remind_at"], "2026-10-22T10:00:00+05:30")
+        # the day before at 10:00 (22 Oct) is already past when the data ends (22 Oct 20:42): soon after the end
+        self.assertEqual(out[0]["help"]["remind_at"], "2026-10-22T22:00:00+05:30")
 
     def test_output_passes_the_official_checker(self):
         import sys

@@ -24,6 +24,7 @@ show the score after each:
                  sources at most LOOP_DEDUPE_HOURS apart (and at least LOOP_DEDUPE_MIN_SHARED title words in
                  common) merge into the earliest, which takes the status
                  of the latest (a repeat ask means the first one was not done yet).
+  status_help    the status and help policy of plan 4.5 f-g (coldstart/loops/policy.py, LOOP_STATUS_POLICY).
 
 Nothing here reads the model's dates or trusts its ids: those were checked before (extract.verify).
 """
@@ -275,8 +276,15 @@ def dedupe(c, loops, ctx):
     return out
 
 
+# --------------------------------------------------------------------------- rule: status_help
+def status_help(c, loops, ctx):
+    """Last: the asymmetric status and help policy (coldstart/loops/policy.py, plan 4.5 f-g)."""
+    from . import policy
+    return policy.apply(c, loops, c.now_ts)
+
+
 RULES = [("group_owner", group_owner), ("min_conf", min_conf), ("marked_source", marked_source), ("me_asked_other", me_asked_other),
-         ("source_choice", source_choice), ("dedupe", dedupe)]
+         ("source_choice", source_choice), ("dedupe", dedupe), ("status_help", status_help)]
 
 
 def apply(c, loops, types=None, start_ts=None, stats=None, upto=None):

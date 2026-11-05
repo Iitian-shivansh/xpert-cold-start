@@ -147,6 +147,23 @@ LOOP_DEDUPE_MIN_SHARED = 2         # ... and at least this many shared words (v2
 LOOP_BURST_S = 0                   # loops with the same chat, owner and type whose sources are this close in time ...
 LOOP_BURST_MSGS = 3                # ... and in messages are one task (0 = off)
 
+# --- open loops: status and help policy (coldstart/loops/policy.py, plan 4.5 f-g; D10) -------------------
+# check.py: a right status earns 1 and closing a still-open loop costs 1, so "done" pays only when
+# p - (1 - p) > (1 - p), i.e. p > 2/3. Same for "dropped". The model's status_conf must be above this, and on
+# top the closing message must show it (closure / cancel cues, loop_status.json): its confidences alone are
+# near-useless (dev: every done rated 0.9-0.95, right or wrong).
+LOOP_STATUS_POLICY = True          # off: the model's status and help go out as they are
+STATUS_DONE_MIN_P = 2 / 3
+STATUS_DROP_MIN_P = 2 / 3
+STATUS_DONE_NEEDS_CUE = False      # True: done needs a closure cue or media (plan 4.5 f as first written). False: any
+                                   # substantive closing reply counts unless a veto cue says otherwise (D10: the
+                                   # model's no-cue dones are mostly real closures: a reply naming who will do it)
+# Help: the right action earns 1, assist/remind where the key says leave costs 1, leave costs 0. So act only when
+# P(action) > 2 x P(leave). Applied to the model's help_conf c when the decision table is undecided: c > 2(1 - c).
+HELP_ACT_OVER_LEAVE = 2.0
+HELP_REMIND_HOUR = 10              # remind at 10:00 IST the day before the due date ...
+HELP_REMIND_SOON_H = 2             # ... but never earlier than this many hours after the data ends (due today / past)
+
 # --- LLM client (coldstart/llm_client.py) -----------------------------------------
 # run.sh must finish in 30 minutes. No call starts after LLM_DEADLINE_S from the pipeline's start; a call
 # already running gets at most LLM_DEADLINE_GRACE_S more. Whatever is left falls back.
