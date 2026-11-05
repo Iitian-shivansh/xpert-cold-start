@@ -64,8 +64,7 @@ DEDUPE_STEP = 3      # the variants above build on this step
 
 def replay(c, cm, types, prompt, model, reasoning, chats=None):
     """Raw checked loops of every chunk, from the cache only. (loops, chunks, missing chunk keys)"""
-    config.LLM_REASONING = reasoning
-    client = Client("http://cache-only.invalid", "unused", model, cache_only=True)
+    client = Client("http://cache-only.invalid", "unused", model, cache_only=True, reasoning=reasoning)
     _, chs = extract.plan(c, cm, chats=chats, types=types)
     start_ts = window.window_start(c.now_ts)
     loops, missing, stats = [], [], Counter()

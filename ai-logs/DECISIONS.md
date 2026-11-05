@@ -142,3 +142,32 @@
   | 12 Nov | buffer, fixes only, resubmit by the evening | |
 
   Optional slot if a day frees up: an orgs breakdown (4.3 points of headroom, 0 requests), but only if it finds a general cause such as extra orgs, not a dev-specific fix.
+
+## D12 (S13a): run-readiness: the scored run's size, workers, a hard deadline, reasoning in config
+
+- **Size, measured at 0 requests.** `tools/synth_input.py` builds a fake six-week input from dev: 3 copies 14 days apart, so weekdays and times stay as they were, the same chats, fresh message ids in time order. It is written under `data/` and never committed. `--overlay` adds a second copy of the last two weeks in new chats, as a 2× upper bound. `python -m coldstart.loops.extract <set> --dry-run`:
+
+  | input | messages | candidates | chunks = requests | est. prompt tokens | rule stages |
+  |---|---|---|---|---|---|
+  | dev | 4.5k | 757 | 10 | 115k | 9.6 s |
+  | six weeks | 13.5k | 845 | **15** | 152k | 13 s |
+  | six weeks + 2× last two weeks | 18.0k | 1,602 | 25 | 267k | 90 s |
+
+  Tokens grow 31% over dev but chunks grow 50%: greedy packing in chat order leaves two small chunks (1.9k and 2.3k tokens). Better packing could save ~2 requests, but it re-packs dev too (±0.3 noise), so not now.
+- **The deadline wasn't hard (fixed).** `urlopen`'s timeout limits each socket read, not the call. S7 logged calls of 286–338 s under `LLM_TIMEOUT_S = 240`, so a reply trickling keep-alive bytes could hold a worker, and the whole run, past 30 minutes. Each HTTP call now runs on a daemon thread with a wall-clock cap (test: a server sending a byte every 0.1 s is cut at the timeout). So the LLM phase ends by `LLM_DEADLINE_S + LLM_DEADLINE_GRACE_S` = 24 min after the pipeline starts, and the run by ~24.5 min at worst.
+- **Consequence for the model choice:** with a hard cap, a chunk slower than the timeout fails on every retry. `eval/runtime_sim.py` with a 2× slower model loses a chunk in ~87% of runs at 240 s. **At the S14 bake-off, set `LLM_TIMEOUT_S` to at least ~1.5× the chosen model's slowest chunk and re-run the sim with its times.** Nemotron's slowest reasoning-off chunk is 168 s, so 240 s stays.
+- **Workers 3 → 5 (user's choice after seeing the numbers).** `eval/runtime_sim.py` replays the 26 reasoning-off call times in `usage.jsonl` (median 66 s, max 168 s) through the thread pool, 10k runs. Each chunk's time is drawn once and jittered ±25% per attempt; failures cost 2 s or a whole call, then back off like the client; 2% of attempts hang until the timeout. Loop-phase p99 in minutes:
+
+  | chunks | fail / attempt | 3 workers | **5 workers** | 8 workers | runs losing a chunk (5) |
+  |---|---|---|---|---|---|
+  | 15 | 10% | 13.4 | **10.6** | 9.7 | 0.01% |
+  | 15 | 25% | 15.5 | **12.7** | 11.5 | 1.7% (5 attempts used up, not time) |
+  | 25 | 25% | 20.8 | **16.0** | 13.6 | 3.0% |
+
+  5 gets most of 8's gain with less burst load on rate limits, which the sim doesn't model. Deadline 20 min, grace 4 min and timeout 240 s are unchanged, leaving ~5.5 min of the 30 under the hard ceiling.
+- **Chunks that don't finish** (deadline, quota, 5 failed attempts) give no loops today; the rule-based parts are unaffected. The slim per-chunk fallback (strongest candidates as open / leave) is S13b on 9 Nov.
+- **Reasoning in config (D8 carry-over).** `config.LLM_REASONING_BY_MODEL` is keyed by model id with the `:free` / `:variant` suffix stripped; Nemotron Ultra → `{"enabled": false}`. A model not in the table gets `LLM_REASONING`. `COLDSTART_LLM_REASONING` still overrides, for dev only. The client logs model, reasoning, workers and deadline at start. Dev eval without the env var: the same cache keys, 10/10 hits, 0 requests, 28.7 / 56 dedup.
+- **Fresh clone, `python:3.9-slim`, six-week set** (the clone plus this session's diff):
+  - `--network none`, no `LLM_*`: valid, exit 0, 30 s.
+  - `--network none` with `LLM_*` set: every call fails DNS and is retried 5×, so ~2 min of backoff per chunk. Valid, exit 0, 629 s with 3 workers. Kept: a "stop after N network errors" breaker could throw away the real run's LLM part on a short blip, and this case already ends inside the cap.
+  - With the network (free Nemotron, scored-style: only `LLM_*`, no cache, no env reasoning, 5 workers): 15/15 chunks OK, 0 retries, 150k prompt + 23k completion tokens, calls 1–51 s, **run.sh 94 s**, valid, exit 0. 15 of the day's 50 free requests.

@@ -19,6 +19,7 @@ class Fake:
     def __init__(self):
         self.script = []
         self.bodies = []
+        self.trickle_s = 0
         self.models = {"data": [{"id": "m:free", "supported_parameters": ["response_format", "seed", "temperature"]}]}
         fake = self
 
@@ -42,6 +43,19 @@ class Fake:
             def do_POST(self):
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                 fake.bodies.append(body)
+                if fake.trickle_s:              # keep-alive bytes, one every 0.1 s: no socket read times out
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/json")
+                    self.end_headers()
+                    try:
+                        for _ in range(int(fake.trickle_s * 10)):
+                            self.wfile.write(b" ")
+                            self.wfile.flush()
+                            time.sleep(0.1)
+                        self.wfile.write(json.dumps(ok("{}")[1]).encode())
+                    except OSError:
+                        pass
+                    return
                 step = fake.script.pop(0) if fake.script else ok("{}")
                 if callable(step):
                     step = step(body)
@@ -200,6 +214,14 @@ class CacheDeadlineGuards(Base):
             c.chat([{"role": "user", "content": "x"}])
         self.assertEqual(self.fake.bodies, [])
 
+    def test_trickling_reply_is_cut_at_the_timeout(self):
+        # urlopen's timeout is per socket read; a server sending keep-alive bytes must still be cut off
+        self.fake.trickle_s = 4
+        t0 = time.time()
+        with self.assertRaises(TimeoutError):
+            self.client()._request("/chat/completions", {"model": "m:free"}, timeout=1)
+        self.assertLess(time.time() - t0, 2.0)
+
     def test_free_only_refuses_paid_ids(self):
         with self.assertRaises(LLMError):
             self.client(model="vendor/model", free_only=True)
@@ -211,6 +233,37 @@ class CacheDeadlineGuards(Base):
             self.assertIsNone(Client.from_env())
             os.environ.update(LLM_BASE_URL=self.fake.base, LLM_API_KEY="k", LLM_MODEL="m:free", COLDSTART_LLM="0")
             self.assertIsNone(Client.from_env())
+        finally:
+            for k, v in saved.items():
+                os.environ.pop(k, None)
+                if v is not None:
+                    os.environ[k] = v
+
+    def test_reasoning_comes_from_config_by_model_id(self):
+        saved = (dict(config.LLM_REASONING_BY_MODEL), config.LLM_REASONING)
+        try:
+            config.LLM_REASONING_BY_MODEL.clear()
+            config.LLM_REASONING_BY_MODEL["vendor/thinker"] = {"enabled": False}
+            config.LLM_REASONING = {"effort": "low"}
+            self.assertEqual(self.client(model="vendor/thinker:free").reasoning, {"enabled": False})
+            self.assertEqual(self.client(model="vendor/thinker").reasoning, {"enabled": False})
+            self.assertEqual(self.client(model="vendor/other").reasoning, {"effort": "low"})
+            self.assertIsNone(self.client(model="vendor/thinker", reasoning=None).reasoning)
+        finally:
+            config.LLM_REASONING_BY_MODEL.clear()
+            config.LLM_REASONING_BY_MODEL.update(saved[0])
+            config.LLM_REASONING = saved[1]
+
+    def test_scored_model_has_reasoning_without_env(self):
+        # the scored run sets only LLM_*; the model we name must get its setting from config alone
+        keys = ("LLM_BASE_URL", "LLM_API_KEY", "LLM_MODEL", "COLDSTART_LLM", "COLDSTART_LLM_REASONING", "COLDSTART_DEV")
+        saved = {k: os.environ.pop(k, None) for k in keys}
+        try:
+            os.environ.update(LLM_BASE_URL=self.fake.base, LLM_API_KEY="k",
+                              LLM_MODEL="nvidia/nemotron-3-ultra-550b-a55b")
+            self.assertEqual(Client.from_env().reasoning, {"enabled": False})
+            os.environ["COLDSTART_LLM_REASONING"] = '{"effort": "high"}'
+            self.assertEqual(Client.from_env().reasoning, {"effort": "high"})
         finally:
             for k, v in saved.items():
                 os.environ.pop(k, None)

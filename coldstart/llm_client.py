@@ -81,12 +81,25 @@ def env_flag(name):
     return os.environ.get(name, "").strip().lower() in ("1", "true", "yes", "on")
 
 
+_FROM_CONFIG = object()
+
+
+def reasoning_for(model):
+    """The reasoning setting config gives this model: its LLM_REASONING_BY_MODEL entry (id without the
+    ':free' / ':variant' suffix), else LLM_REASONING."""
+    base = (model or "").split(":", 1)[0]
+    if base in config.LLM_REASONING_BY_MODEL:
+        return config.LLM_REASONING_BY_MODEL[base]
+    return config.LLM_REASONING
+
+
 class Client:
     def __init__(self, base, key, model, *, start=None, cache=False, free_only=False, usage_path="usage.jsonl",
-                 cache_only=False):
+                 cache_only=False, reasoning=_FROM_CONFIG):
         self.base = base.rstrip("/")
         self._key = key
         self.model = model
+        self.reasoning = reasoning_for(model) if reasoning is _FROM_CONFIG else reasoning
         self.start = time.time() if start is None else start
         self.deadline = self.start + config.LLM_DEADLINE_S
         self.cache = cache or cache_only
@@ -113,21 +126,50 @@ class Client:
             _log("LLM_BASE_URL / LLM_API_KEY / LLM_MODEL not all set: no LLM calls")
             return None
         dev = env_flag("COLDSTART_DEV")
+        reasoning = _FROM_CONFIG
         r = os.environ.get("COLDSTART_LLM_REASONING", "").strip()
         if r:
             try:
-                config.LLM_REASONING = json.loads(r)
+                reasoning = json.loads(r)
             except ValueError:
                 _log("ignoring COLDSTART_LLM_REASONING: not JSON")
-        return cls(base, key, model, start=start, cache=dev,
-                   free_only=dev and not env_flag("COLDSTART_ALLOW_PAID"))
+        c = cls(base, key, model, start=start, cache=dev,
+                free_only=dev and not env_flag("COLDSTART_ALLOW_PAID"), reasoning=reasoning)
+        _log("model %s, reasoning %s, %d workers, deadline %ds + %ds grace"
+             % (model, json.dumps(c.reasoning), config.LLM_WORKERS, config.LLM_DEADLINE_S, config.LLM_DEADLINE_GRACE_S))
+        return c
 
     # ------------------------------------------------------------------ http
     def _request(self, path, body=None, timeout=None):
+        """One HTTP call that returns or raises within `timeout` seconds of wall-clock time.
+
+        urlopen's timeout limits each socket read, not the whole call: a server that keeps sending
+        keep-alive bytes holds it open indefinitely (S7 logged 286-338 s calls under a 240 s timeout).
+        So the call runs on a daemon thread, and an overrun is abandoned there and reported as a timeout;
+        a daemon thread can't keep the process alive at exit."""
+        timeout = timeout or config.LLM_TIMEOUT_S
+        box = {}
+
+        def go():
+            try:
+                box["value"] = self._request_blocking(path, body, timeout)
+            except BaseException as e:      # handed to the caller below
+                box["error"] = e
+
+        th = threading.Thread(target=go, name="llm-http", daemon=True)
+        th.start()
+        th.join(timeout)
+        if th.is_alive():
+            raise TimeoutError("no complete reply within %.0fs" % timeout)
+        if "error" in box:
+            raise box["error"]
+        return box["value"]
+
+    def _request_blocking(self, path, body, timeout):
         req = urllib.request.Request(
             self.base + path, data=None if body is None else json.dumps(body).encode("utf-8"),
             headers={"Authorization": "Bearer " + self._key, "Content-Type": "application/json"})
-        with urllib.request.urlopen(req, timeout=timeout or config.LLM_TIMEOUT_S) as resp:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
             return json.loads(resp.read().decode("utf-8"))
 
     def capabilities(self):
@@ -169,7 +211,7 @@ class Client:
     def _cache_key(self, messages, max_tokens, temperature, json_mode):
         blob = json.dumps({"model": self.model, "messages": messages, "max_tokens": max_tokens,
                            "temperature": temperature, "json": json_mode,
-                           "reasoning": config.LLM_REASONING}, sort_keys=True, ensure_ascii=False)
+                           "reasoning": self.reasoning}, sort_keys=True, ensure_ascii=False)
         return hashlib.sha256(blob.encode("utf-8")).hexdigest()
 
     # ------------------------------------------------------------------ main call
@@ -226,8 +268,8 @@ class Client:
                 body["seed"] = config.LLM_SEED
             if self.openrouter:
                 body["usage"] = {"include": True}
-                if config.LLM_REASONING:
-                    body["reasoning"] = config.LLM_REASONING
+                if self.reasoning:
+                    body["reasoning"] = self.reasoning
             timeout = max(10.0, min(config.LLM_TIMEOUT_S, self.deadline + config.LLM_DEADLINE_GRACE_S - now))
             t0 = time.time()
             with self._lock:
@@ -361,6 +403,7 @@ class Client:
     def summary(self):
         t = dict(self.totals)
         t["model"] = self.model
+        t["reasoning"] = self.reasoning
         t["seconds_in_calls"] = round(t["seconds_in_calls"], 1)
         t["cost"] = round(t["cost"], 6) if t["cost_known"] else None
         t["stopped"] = self._stop

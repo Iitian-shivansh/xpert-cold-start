@@ -169,14 +169,22 @@ HELP_REMIND_SOON_H = 2             # ... but never earlier than this many hours 
 # already running gets at most LLM_DEADLINE_GRACE_S more. Whatever is left falls back.
 LLM_DEADLINE_S = 20 * 60
 LLM_DEADLINE_GRACE_S = 4 * 60
-LLM_TIMEOUT_S = 240                # one HTTP call (a 7k-token chunk on a slow free model can take minutes)
+LLM_TIMEOUT_S = 240                # one HTTP call, a hard wall-clock cap (D12). Re-set when the model is chosen:
+                                   # >= ~1.5x its slowest chunk, or its long chunks fail on every attempt
 LLM_MAX_ATTEMPTS = 5               # per chunk, including retries after 429 / 5xx / timeouts
 LLM_MAX_BAD_REPLIES = 2            # a reply that isn't usable JSON is retried at most once more
 LLM_BACKOFF_BASE_S = 4.0           # 4, 8, 16, 32 s (+ up to 1 s jitter), capped below
 LLM_MAX_BACKOFF_S = 60.0           # a 429 asking for longer than 2x this is treated as a quota: stop calling
-LLM_WORKERS = 3                    # parallel requests (OpenRouter's free tier allows ~20 a minute)
+LLM_WORKERS = 5                    # parallel requests (OpenRouter's free tier allows ~20 a minute). D12: 3 -> 5,
+                                   # p99 of ~15 six-week chunks 13.4 -> 10.6 min (eval/runtime_sim.py)
 LLM_SEED = 7                       # sent only where the model lists `seed`; never relied on
 # Reasoning models spend completion tokens thinking before they answer. Sent to OpenRouter only, e.g.
 # {"effort": "low"}, {"max_tokens": 2000} or {"enabled": False}; None leaves the model's default.
-# COLDSTART_LLM_REASONING='<json>' overrides it for a dev run.
+# The scored run sets only LLM_BASE_URL / LLM_API_KEY / LLM_MODEL, so the setting for the model we name has
+# to live here (D8, D12), keyed by model id without its ":free" (or other ":variant") suffix. A model not in
+# the table gets LLM_REASONING. COLDSTART_LLM_REASONING='<json>' overrides both, for dev runs only.
+LLM_REASONING_BY_MODEL = {
+    # reasoning on: spends the whole 8k completion budget thinking, half the chunks come back empty (D8)
+    "nvidia/nemotron-3-ultra-550b-a55b": {"enabled": False},
+}
 LLM_REASONING = None
