@@ -117,3 +117,28 @@
   - the first table: 0.04 (0.4 / 10), 4 −1s. Owner ≠ ME came first, so talks the model gave to the other person ("discuss with me tomorrow") became leave. Assist words were read from the source text too, so an unrelated "find" in the message fired assist;
   - **after three changes my labels showed were needed: 0.25 (2.5 / 10), 3 −1s** (win7 0.30). The changes: (1) a talk or meeting with a date → remind, whoever the model made the owner, checked after "personal" (a personal talk stays leave); (2) ME's own question → leave, since ME is waiting on the answer; (3) assist words are read from the loop's title only.
   - **Left alone:** one leave loop where Arjun has to decide something (the model's assist at 0.8 passes the bar, and there is no general cue for it); one that needs him there in person, which only the key's title says; one staff-instructions loop rated 0.70, the same as a correct assist; one remind I gave a loop where he waits on someone, which contradicts my own leave rule; one talk whose time isn't in the message. Meera still 10/10 statuses and 5/5 help.
+
+## D11 (S9b): midpoint retro, re-prioritised for 6–12 Nov
+
+- **Where we stand (dev dedup 28.7 / 56):** circles 9.4 / 12, orgs 3.7 / 8, chats 7.3 / 8, loops found 4.1 / 14, loops closed 4.2 / 14. Goals (8) and help (10) aren't labelled on dev: goals are 0, help is 0.25 on my own labels. The other 26 of the 100 points are cost 12, write-up 7 and runs-with-one-command 7. We're about a day ahead of the plan's timeline (status and help were due 7 Nov).
+- **What the retro argued against the plan as written (S10 → S11 → S12 → S13 → S14 → …):**
+  1. **Making sure the scored run actually works comes before any quality work, not on 9–10 Nov.** (Corrected by the user: the retro first assumed the hidden set fits inside the loop window like dev's ~13.7 days and estimated ~40 chunks. The starter README says the hidden set is the six weeks after dev, so only its last 14 days, about 5.5k messages or ~1.2× dev, are extracted: about 12–15 chunks.) At the measured median of 76 s per chunk (max 329 s) with 3 workers, that's ~6 min plus a slow tail, well inside the 20-min `LLM_DEADLINE_S`. So the deadline is a smaller risk than first argued, but the run still carries up to ~30 of the 74 scored points (loops, closed and help) plus the 7 for runs-with-one-command. The model id, its reasoning setting (needed in `config.LLM_REASONING`, D8), the worker count and `:free` vs. paid have to be settled. **The check:** build a fake six-week set (dev shifted in time 3×, new ids) and count chunks with `python -m coldstart.loops.extract <set> --dry-run`, so the real shape is tested at 0 requests.
+  2. **The model decision also drives cost (12 points, as many as circles), which we haven't looked at yet.** The paid id of the current model is ~$0.03 per 1,000 dev messages, about 3× the plan's target. Choose the model before tuning more prompts on Nemotron. But pick it once goals have a prompt, so the bake-off covers both prompts that call the model.
+  3. **S10 (no-LLM fallback) is low expected value as a full session.** The output is already always valid. A full template fallback only pays when the endpoint is down. A slim version is worth it: when a chunk fails or the deadline cuts it, emit that chunk's strongest-cue candidates as open / leave. "Open" can't cost points on closed, so partial failures degrade gracefully. Fold it into S13's failure injection and timebox it to ~2 h. The LLM vs. no-LLM table for the write-up still comes out of it.
+  4. **Cut S12 (circle tie-break).** It has 41 scored people, so the gain would be noise, and it spends requests and cost points. The plan already lists it first to cut.
+  5. **Stop tuning loops and help on dev.** Run-to-run noise is ±0.3, the dev key is automated while the hidden key is hand-labelled, and help can't climb past loop recall (10 of 24 labelled open loops aren't found or are closed by us). Further rules would be overfitting.
+  6. **Move S18 (mock live correction) to after submission.** Shortlist calls start 16 Nov, so it doesn't need a slot before the deadline.
+- **Request budget is the binding constraint:** 50 free requests a day, ~10 per full dev run. Goals plus a 2–3 model bake-off fits only if they're on different days and the cache stays warm.
+- **Proposed order** (recommended; the user decides):
+
+  | day | session | why |
+  |---|---|---|
+  | 6 Nov | **S13a run-readiness**: a fake six-week set (dev shifted 3×, new ids), chunk count with `--dry-run` (0 requests), workers and deadline, model and reasoning in config, fresh-clone docker run with `--network none` | protects the run that carries ~30 points, plus the 7 for runs-with-one-command |
+  | 7 Nov | **S11 goals**, one LLM call, the user's silver goals written first | 8 points at 0; even F1 0.3–0.5 is +2.5–4 |
+  | 8 Nov | **S14 bake-off** on loops + goals, 2–3 free variants, then **freeze the model** | cost (12) and reliability; it needs the goals prompt to exist |
+  | 9 Nov | **S13b robustness**: permute, determinism, failure injection, plus the slim per-chunk fallback (S10) | generalisation to the renamed hidden set |
+  | 10 Nov | **S15 review** and fixes, **feature freeze** | |
+  | 11 Nov | **S16 write-up, S17 logs, submit v1**, send the repo invite | write-up is 7 points; the invite expires in 7 days |
+  | 12 Nov | buffer, fixes only, resubmit by the evening | |
+
+  Optional slot if a day frees up: an orgs breakdown (4.3 points of headroom, 0 requests), but only if it finds a general cause such as extra orgs, not a dev-specific fix.
