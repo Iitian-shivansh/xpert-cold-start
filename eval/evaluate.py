@@ -5,6 +5,7 @@
     python3 eval/evaluate.py data/dev out.json        # scores an existing output
     options: --days 7  --tag NAME  --reports DIR  --context 3
              --loop-chats C01,C05  --max-chunks N  --no-llm   (loop extraction subsets, see below)
+             --goals-silver PATH | --no-goals-silver           (goals, see below)
 
 Pipeline runs here set COLDSTART_DEV=1: LLM replies are cached in .cache/llm/ (a re-run with the same
 prompt costs no requests) and only ':free' model ids are allowed. --loop-chats sends only those chats to
@@ -15,6 +16,10 @@ Views (same output, three answer keys):
   dedup    duplicates merged (eval/dedupe_key.py): an honest loops F1
   winN     dedup key + loops_scored_from = 00:00 IST, N days before the last day (eval/window_sim.py): mimics hidden
            scoring, whose key is hand-labelled and so has no dev-style duplicates
+
+Goals: the dev key has none, so when the key has no goals and the input is data/dev, the hand-written silver
+goals in data/silver/goals.json (eval/goal_labels.py) are put into every view's key and scored by check.score's
+own rule (same area + >= 1 shared evidence id, F1). The goals row is then marked "silver".
 
 Printed: the part scores per view, loops precision/recall, status confusion on matched loops,
 a circle confusion matrix, chat-tie accuracy by kind, and the org pairings with Jaccard.
@@ -32,6 +37,7 @@ from pathlib import Path
 
 from _common import REPORTS_DIR, KEYS_DIR, ROOT, check, load_json, safe_write_json, safe_write_text
 import dedupe_key
+import goal_labels
 import window_sim
 
 PART_LABELS = [
@@ -194,6 +200,21 @@ def org_pairings(out, answers):
     return rows, unpaired_out, n_ours, n_yours, score
 
 
+def print_goal_table_ids(out, key, pairs, out_idx, key_idx):
+    """Ids and areas only (the terminal convention here); goal_labels.py score prints titles."""
+    by_key = {j: i for i, j in pairs}
+    for j in key_idx:
+        a, i = key["goals"][j], by_key.get(j)
+        if i is None:
+            print("  key #%d %-11s miss" % (j, a["area"]))
+        else:
+            print("  key #%d %-11s <- ours #%d, shared %s" % (
+                j, a["area"], i, " ".join(sorted(set(out["goals"][i]["evidence"]) & set(a["evidence"])))))
+    extra = [i for i in out_idx if i not in {i for i, _ in pairs}]
+    if extra:
+        print("  ours unmatched: %s" % " ".join("#%d %s" % (i, out["goals"][i].get("area")) for i in extra))
+
+
 # ------------------------------------------------------------------ dumps
 
 def context_index(messages):
@@ -255,6 +276,9 @@ def main(argv=None):
     ap.add_argument("--loop-chats", help="send only these chats (comma-separated ids) to the LLM; adds the 'sub' view")
     ap.add_argument("--max-chunks", type=int, help="send only the first N loop chunks to the LLM")
     ap.add_argument("--no-llm", action="store_true", help="make no LLM calls (COLDSTART_LLM=0)")
+    ap.add_argument("--goals-silver", help="silver goals file to score goals against when the key has none "
+                                           "(default: data/silver/goals.json, for data/dev only)")
+    ap.add_argument("--no-goals-silver", action="store_true", help="never use silver goals")
     args = ap.parse_args(argv)
     extra_env = {}
     sub_chats = None
@@ -296,6 +320,13 @@ def main(argv=None):
         "dedup": dedup,
         wtag: window_sim.build(dedup, messages, args.days)[0],
     }
+    silver_goals = None
+    if not answers.get("goals") and not args.no_goals_silver:
+        gpath = Path(args.goals_silver) if args.goals_silver else goal_labels.SILVER
+        is_dev = input_dir.resolve() == (ROOT / "data" / "dev").resolve()
+        if gpath.exists() and (args.goals_silver or is_dev):
+            silver_goals = goal_labels.load_silver(messages, gpath)
+            keys = {v: goal_labels.with_goals(k, silver_goals) for v, k in keys.items()}
     if sub_chats:
         keys["sub"] = {**dedup, "open_loops": [l for l in dedup["open_loops"] if l["chat_id"] in sub_chats]}
     safe_write_json(keys["dedup"], KEYS_DIR / "answers_dedup.json", input_dir)
@@ -315,12 +346,22 @@ def main(argv=None):
     totals = {v: [0.0, 0] for v in views}
     for part, label in PART_LABELS:
         pts = check.POINTS[part]
+        if part == "goals" and silver_goals is not None:
+            label = "Goals (silver)"
         print("%-20s%5d" % (label, pts) + "".join("%15s" % fmt_part(scores[v][part], pts) for v in views))
         for v in views:
             if scores[v][part] is not None:
                 totals[v][0] += scores[v][part] * pts
                 totals[v][1] += pts
     print("%-25s" % "Total (labelled parts)" + "".join("%15s" % ("%.1f / %d" % tuple(totals[v])) for v in views))
+
+    # ---- goals detail (same for every view: the goals key doesn't depend on the loop window)
+    gkey = keys["dedup"]
+    if gkey.get("goals"):
+        gf1, gpairs, gout, gkeyi = goal_labels.goal_report(out, gkey, seed, messages)
+        print("\nGoals vs %s: %d ours scored, %d in key, %d matched (titles: py eval/goal_labels.py score)" % (
+            "silver goals" if silver_goals is not None else "the key", len(gout), len(gkeyi), len(gpairs)))
+        print_goal_table_ids(out, gkey, gpairs, gout, gkeyi)
 
     # ---- loops detail
     print("\nLoops (after window filter)")

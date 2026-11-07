@@ -256,7 +256,7 @@ The LLM's suggestion counts only when it agrees with the table, or when the tabl
 1. Candidates over the **whole** input, rules only: ME-authored or ME-addressed messages with aspiration or plan cues (goal, target, plan, want to, by <month>, next year, saving, invest, portfolio, marathon, gym, diet, trip, tickets, renovation, admission, launch, expand, hire, raise…), plus recurring topics (≥3 distinct days or ≥2 chats).
 2. Cluster deterministically by keyword and entity overlap (stdlib Jaccard) into ≤ ~15 topics.
 3. One LLM call: for each cluster, return a goal or "not a goal", with `area/type/horizon` and 2–6 **evidence ids chosen from that cluster** (verified). Ask it to be conservative: a goal is something Arjun is working towards, not a one-off errand.
-4. Keep ≤ 8 goals, ranked by evidence breadth and confidence. Include the seed goal with its evidence; it's excluded from scoring, so including it is harmless.
+4. Keep ≤ 8 goals, ranked by evidence breadth and confidence. Include the seed goal with its evidence; it's excluded from scoring, so including it is harmless. *(Changed in D13: not included. check.py ignores it only when its evidence overlaps the key's; with other ids it is a false positive.)*
 
 **Done when:** silver-label F1 ≥ 0.5, and each goal is readable and correct by inspection.
 

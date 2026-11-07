@@ -208,5 +208,28 @@ def _v_loop_status(path, d):
             (_regexes if lang == "patterns" else _str_list)(path, cat + "." + lang, v)
 
 
+GOAL_AREAS = ("self", "spouse", "kids", "parents", "work", "friends", "experiences", "finances", "health", "home")
+
+
+def _v_goal_cues(path, d):
+    for k in d:
+        if k not in ("aspiration", "topics", "stopwords"):
+            _fail(path, k, "unknown key (allowed: aspiration, topics, stopwords)")
+    asp = d.get("aspiration", {})
+    if not isinstance(asp, dict):
+        _fail(path, "aspiration", "must map a language tag or 'patterns' to a list")
+    for lang, v in asp.items():
+        (_regexes if lang == "patterns" else _str_list)(path, "aspiration." + lang, v)
+    topics = d.get("topics", {})
+    if not isinstance(topics, dict):
+        _fail(path, "topics", "must map a goal area to a list of words")
+    for area, v in topics.items():
+        if area not in GOAL_AREAS:
+            _fail(path, "topics." + area, "unknown area (allowed: %s)" % ", ".join(GOAL_AREAS))
+        _str_list(path, "topics." + area, v)
+    _str_list(path, "stopwords", d.get("stopwords", []))
+
+
 _VALIDATE = {"group_names": _v_group_names, "person_cues": _v_person_cues, "org_names": _v_org_names,
-             "circle_cues": _v_circle_cues, "loop_cues": _v_loop_cues, "loop_status": _v_loop_status}
+             "circle_cues": _v_circle_cues, "loop_cues": _v_loop_cues, "loop_status": _v_loop_status,
+             "goal_cues": _v_goal_cues}

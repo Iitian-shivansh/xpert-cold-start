@@ -164,6 +164,47 @@ HELP_ACT_OVER_LEAVE = 2.0
 HELP_REMIND_HOUR = 10              # remind at 10:00 IST the day before the due date ...
 HELP_REMIND_SOON_H = 2             # ... but never earlier than this many hours after the data ends (due today / past)
 
+# --- goals: candidates (coldstart/goals/candidates.py, plan 4.6 step 1; D13) ------------------------------
+# Over the whole input, not the loop window: goals are what keeps coming back. Cue lists: lexicons/goal_cues.json.
+GOAL_GROUP_MAX_PARTICIPANTS = 12   # others' messages in a group this small (incl. ME) count when ME writes there
+GOAL_FEED_MIN_MSGS = 20            # a chat with at least this many messages ...
+GOAL_FEED_ME_SHARE = 0.05          # ... where ME wrote at most this share is a feed (news, offers): skipped
+GOAL_FORWARD_MIN_CHARS = 250       # someone else's message with a link and this long is a forward: skipped
+GOAL_BROADCAST_MIN_CHARS = 40      # the same text, at least this long, ...
+GOAL_BROADCAST_MIN_CHATS = 2       # ... in this many chats is a broadcast (a pitch blasted around): skipped
+GOAL_RECUR_DAYS = 3                # a word ME's conversation uses on this many distinct days is a recurring topic ...
+GOAL_RECUR_MAX_DAY_SHARE = 0.6     # ... unless it is on more than this share of all days (filler) ...
+GOAL_RECUR_MAX_CHATS = 4           # ... or in more chats than this
+# Which lines of a cluster the model sees first
+GOAL_RANK_ASPIRATION = 2.0
+GOAL_RANK_TOPIC = 1.5              # a cue of the cluster's own area
+GOAL_RANK_OTHER_TOPIC = 0.5        # a cue of another area
+GOAL_RANK_ME = 1.0
+GOAL_RANK_RECURRING = 0.5          # per recurring word, at most 3
+GOAL_RANK_SUBSTANCE = 1.0          # the line has at least GOAL_SUBSTANCE_CHARS characters
+GOAL_SUBSTANCE_CHARS = 30
+
+# --- goals: clusters (coldstart/goals/clusters.py, plan 4.6 step 2) -------------------------------------
+GOAL_MERGE_JACCARD = 0.1           # same-area clusters in different chats merge at this idf-weighted overlap
+GOAL_CLUSTER_MIN_MSGS = 2          # a cluster needs this many candidates
+GOAL_MAX_CLUSTERS = 22             # clusters sent to the model (one request) ...
+GOAL_LINES_PER_CLUSTER = 12        # ... with at most this many lines each ...
+GOAL_LINES_PER_DAY = 2             # ... and at most this many from one day while other days have lines left
+GOAL_LINE_MAX_CHARS = 220          # longer bodies are cut
+GOAL_SCORE_ASPIRATION = 0.5        # cluster rank = distinct days + these x (aspiration lines, ME's lines, chats)
+GOAL_SCORE_ME = 0.25
+GOAL_SCORE_ME_CAP = 6
+GOAL_SCORE_CHAT = 0.5
+GOAL_SCORE_NO_AREA_PENALTY = 2.0
+
+# --- goals: the LLM call and what is kept (coldstart/goals/extract.py, plan 4.6 steps 3-4) -------------------
+GOAL_MAX_GOALS = 8                 # schema allows 10; fewer, surer goals (F1 on same area + a shared evidence id)
+GOAL_EVIDENCE_MAX = 6              # evidence ids kept per goal, all from the lines shown for its clusters
+GOAL_MIN_CONF = None               # drop goals whose confidence is below this; None = off
+GOAL_INCLUDE_SEED = False          # also output the seed goal(s). Off (D13): a seeded goal only counts neither way
+                                   # when its evidence overlaps the key's; with other ids it is a false positive
+GOAL_MAX_TOKENS = 6000             # completion budget for the one goals request
+
 # --- LLM client (coldstart/llm_client.py) -----------------------------------------
 # run.sh must finish in 30 minutes. No call starts after LLM_DEADLINE_S from the pipeline's start; a call
 # already running gets at most LLM_DEADLINE_GRACE_S more. Whatever is left falls back.
