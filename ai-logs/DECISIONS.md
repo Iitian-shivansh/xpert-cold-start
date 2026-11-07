@@ -189,3 +189,27 @@
   - **Meera: F1 1.00 in both runs**: half marathon (M026, M027) and the Coorg trip (M001, M002); the seeded Brightside goal was not returned.
   - Totals now include goals: dev **34.1 / 64** dedup (28.7 / 56 without goals, unchanged; loop replies from cache).
 - **Caveats.** The silver goals and the prompt's area rules come from the same person's calls, so dev F1 is optimistic; Meera is the independent check, but tiny. The F1 is one sample at temperature 0 on a free model, and the S14 model may differ. Two runs are not a variance estimate. One matched goal more or less moves goals by about 0.7–1.3 pts.
+
+## D14 (S14): cost pass, capped ME-silent chats, `loops-v3`, model bake-off → Nemotron 3.5 Super-VL
+
+- **Cost pass first** (`py eval/cost_pass.py data/dev`, cache replay, 0 requests). The cached dev run used 127k prompt + 25k completion tokens: loop chunks were 91% of prompt and 96% of completion, the one goals request 9%. Waste, largest first:
+  - 1:1 chats where ME (almost) never writes (≥ 20 messages, ME ≤ 5%: a vendor's offers, a shop's updates). Dev has 4, with 0 key loops and 0 output loops, and one of them alone filled most of 3 of the 10 chunks;
+  - the instructions + Meera example repeated per request: 3.6k tokens, 32% of loop prompt tokens (cut by having fewer requests, not by trimming the example);
+  - `loop_conf`, asked for in every loop but unused since S8.
+  - Small: 16 lines sent twice (~1.7k tokens), headers ~5.7k, 0 lines before the window. The goals request was left alone.
+- **ME-silent 1:1 chats are capped, not skipped (user's call).** Skipping them outright gave dev 10 → 7 chunks, 6-week 15 → 9. But a vendor chasing a payment ME never answered is exactly the open loop a human labeller marks, and neither dev nor Meera can test that case. So each such chat keeps its last 5 candidates with a money, deadline or request cue (`LOOP_ME_SILENT_*`, `candidates.cap_me_silent`, tests). Dev 10 → 8 chunks (~79k → ~55k transcript tokens), 6-week 15 → 9, dense 25 → 17. Meera has no such chat, so its check passes vacuously.
+- **`loops-v3`**: `loop_conf` removed from the field list and the example. Nothing else changed.
+- **A lost run.** The first Ultra run took 49 min and only 2 of 8 chunks came back: the laptop was on battery and went into Modern Standby with the network cut (Windows Kernel-Power 506/507, 01:28–02:15). That is not a code fault: the same chunks came back in 30 s once it woke. Bake-off runs after that held a keep-awake request. It cost 5 free requests.
+- **Bake-off** (table in SCORES.md). `:free` ids only, the same code, reasoning off for all (the Nemotron family's setting; Super-VL then used 0 reasoning tokens):
+  - Ultra (baseline, all chunks fresh on v3): 33.4 / 64.
+  - Lightning: 5 of 8 chunks were still invalid JSON after a retry, and its working chunks found 4 / 63. Ruled out.
+  - Super-VL: 33.9 / 64. It finds more loops but with more extras (P 0.14), closes better (0.40 vs 0.30), goals 0.60 vs 0.67. 8/8 chunks, 0 retries, slowest call 33 s.
+  - No upstream 429s on any of the three. The Meera loop check can't tell models apart (it is the few-shot), so Meera goals and dev decide.
+  - Gemma-4-26b was not run: a full run needs ~11 requests and 6 were left. The user's rule was to stop rather than half-run one.
+- **Chosen: `nvidia/nemotron-3.5-super-vl`**, the user's rule: the cheapest model within ~1 point of the best. Here it is the best and also 4× cheaper than Ultra on input and ~5× on output. The 0.5-point gap to Ultra is inside Ultra's own fresh-call variance (39 → 35 matched loops between two v2/v3 runs).
+  - Reasoning: `LLM_REASONING_BY_MODEL["nvidia/nemotron-3.5-super-vl"] = {"enabled": False}`. A cached re-run without the env var gave 9/9 hits and the same score. Not tested with reasoning on (quota).
+  - `LLM_TIMEOUT_S` 240 → 120: 3.6× its slowest call (33 s; the goals request takes 6 s on dev, about 8 s at 6-week size). `eval/runtime_sim.py --model ... --tag-prefix loops/loops-v3/` (new filters), 9 and 17 chunks, 5 workers: at 120 s no chunk is lost beyond the 1–2% from repeated failures, even when every call is 2× slower; p99 3.8–8.3 min. At 60 s, 2× slower calls lose a chunk in 51–85% of runs. 240 s only lengthens the tail.
+  - `json_object` and structured outputs are listed for its free endpoint; `seed` is listed but not relied on.
+- **Free id vs paid id: OPEN, the user decides.** Same weights either way; the organisers' key pays.
+  - **`nvidia/nemotron-3.5-super-vl:free`**: $0, so the best possible cost score. The risk is in the single scored run. OpenRouter limits `:free` models to 20 requests/min, plus 50/day under $10 of all-time credits (1,000/day at $10+), counted across the whole account ("we govern capacity globally"). If the organisers score many submissions on one key, a 429 that won't clear makes our client stop all calls (D8). That run would then have no LLM loops or goals: about 13–14 of our dev points (loops found 3.2, closed 5.6, goals 4.8) would fall to the rules-only fallback. A negative balance also gives 402s on free models. Upstream capacity is shared with every free user. Today: 0 upstream 429s in 20 calls.
+  - **`nvidia/nemotron-3.5-super-vl`** (paid): no platform request cap. $0.15 / $0.50 per M tokens, about **$0.003 per 1,000 messages** on the 6-week set (~$0.05 for the hidden run). That is a third of the plan's < $0.01 / 1k target and ~4× cheaper than the paid Ultra. It costs some of the cost points; how many depends on the organisers' curve, which isn't published.

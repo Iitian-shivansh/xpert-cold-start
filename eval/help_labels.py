@@ -120,7 +120,7 @@ def cached_outputs(input_dir):
     os.environ["COLDSTART_LLM"] = "0"
     base = pipeline.build(chats, messages, seed)
     raw, _, missing, _ = loops_lab.replay(c, cm, types, extract.load_prompt(),
-                                          os.environ.get("LLM_MODEL") or "nvidia/nemotron-3-ultra-550b-a55b:free",
+                                          os.environ.get("LLM_MODEL") or "nvidia/nemotron-3.5-super-vl:free",
                                           json.loads(os.environ.get("COLDSTART_LLM_REASONING") or '{"enabled": false}'))
     if missing:
         print("warning: %d chunks not in the cache, their loops are missing" % len(missing))

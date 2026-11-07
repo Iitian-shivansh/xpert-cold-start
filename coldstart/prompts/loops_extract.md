@@ -1,10 +1,11 @@
-version: loops-v2
+version: loops-v3
 # Loop extraction prompt (plan 4.5 d). Sections start with "=== name ===". {end} and {transcript} are
 # filled in by coldstart/loops/extract.py. The example is the public Meera data in example/, rendered by
 # coldstart/loops/chunks.py, with the "Ghar" group added by hand (ME is silent there, so the candidate
 # rules skip it, but its loops are labelled) and Das Printers' circle corrected to vendor.
 # Group headers carry the group type from Stage 3 (LOOP_HEADER_GROUP_TYPE), as chunks.py renders them.
 # v2 (S8): sharper not-loops and followup wording, and loop_conf (thresholded in coldstart/loops/verify.py).
+# v3 (S14): loop_conf removed (never used as a filter: LOOP_MIN_CONF off since S8; it only cost completion tokens).
 # Never put dev data in here. Change the version line whenever the wording changes.
 
 === system ===
@@ -42,7 +43,6 @@ For each loop give:
 - help_conf: 0 to 1, how sure you are of the help action (null when help is null).
 - next_step: for assist, the assistant's next step in one line; otherwise null.
 - needs_yes: for assist, true if that step sends, pays, books or contacts anyone; otherwise null.
-- loop_conf: 0 to 1, how sure you are that this is a real loop by the rules above and not chatter, an instruction done on the spot or someone else's business.
 
 One loop per real-world task: a reminder or a second message about the same task is the same loop, so list it once, from its first message.
 
@@ -113,16 +113,16 @@ M028|07:30|P08|Never mind the plan, coach gave me one
 
 === example_output ===
 {"loops": [
-{"source_msg": "M002", "type": "commitment", "owner": "ME", "title": "Book Coorg tickets and homestay", "due_text": "this week", "status": "open", "closed_by": null, "status_conf": 0.9, "help": "assist", "help_conf": 0.8, "next_step": "Shortlist Coorg trains or flights and homestays for 20 Dec onwards", "needs_yes": true, "loop_conf": 0.9},
-{"source_msg": "M006", "type": "question", "owner": "ME", "title": "Decide the guest menu for Sunita", "due_text": "kal", "status": "done", "closed_by": "M007", "status_conf": 0.95, "help": null, "help_conf": null, "next_step": null, "needs_yes": null, "loop_conf": 0.9},
-{"source_msg": "M009", "type": "commitment", "owner": "ME", "title": "Book the gas cylinder", "due_text": null, "status": "done", "closed_by": "M010", "status_conf": 0.95, "help": null, "help_conf": null, "next_step": null, "needs_yes": null, "loop_conf": 0.9},
-{"source_msg": "M012", "type": "commitment", "owner": "P03", "title": "Raju picks Anya up from tuition at 6", "due_text": "6 baje", "status": "done", "closed_by": "M013", "status_conf": 0.95, "help": null, "help_conf": null, "next_step": null, "needs_yes": null, "loop_conf": 0.9},
-{"source_msg": "M014", "type": "commitment", "owner": "P01", "title": "Karan calls the plumber about the leaking tap", "due_text": null, "status": "open", "closed_by": null, "status_conf": 0.8, "help": "leave", "help_conf": 0.9, "next_step": null, "needs_yes": null, "loop_conf": 0.9},
-{"source_msg": "M016", "type": "question", "owner": "ME", "title": "Decide whether to take Zest at 60k a month", "due_text": "by Monday", "status": "open", "closed_by": null, "status_conf": 0.9, "help": "remind", "help_conf": 0.8, "next_step": null, "needs_yes": null, "loop_conf": 0.9},
-{"source_msg": "M017", "type": "commitment", "owner": "P05", "title": "Vikram sends Orbit the October invoice", "due_text": "today", "status": "open", "closed_by": null, "status_conf": 0.7, "help": "leave", "help_conf": 0.9, "next_step": null, "needs_yes": null, "loop_conf": 0.9},
-{"source_msg": "M018", "type": "deadline", "owner": "ME", "title": "Halcyon pitch deck due Friday", "due_text": "Friday", "status": "open", "closed_by": null, "status_conf": 0.9, "help": "remind", "help_conf": 0.8, "next_step": null, "needs_yes": null, "loop_conf": 0.9},
-{"source_msg": "M022", "type": "followup", "owner": "P07", "title": "Das Printers sends brochure proofs", "due_text": "kal shaam tak", "status": "done", "closed_by": "M024", "status_conf": 0.9, "help": null, "help_conf": null, "next_step": null, "needs_yes": null, "loop_conf": 0.9},
-{"source_msg": "M027", "type": "commitment", "owner": "ME", "title": "Send Rohan the training plan", "due_text": null, "status": "dropped", "closed_by": "M028", "status_conf": 0.9, "help": null, "help_conf": null, "next_step": null, "needs_yes": null, "loop_conf": 0.9}
+{"source_msg": "M002", "type": "commitment", "owner": "ME", "title": "Book Coorg tickets and homestay", "due_text": "this week", "status": "open", "closed_by": null, "status_conf": 0.9, "help": "assist", "help_conf": 0.8, "next_step": "Shortlist Coorg trains or flights and homestays for 20 Dec onwards", "needs_yes": true},
+{"source_msg": "M006", "type": "question", "owner": "ME", "title": "Decide the guest menu for Sunita", "due_text": "kal", "status": "done", "closed_by": "M007", "status_conf": 0.95, "help": null, "help_conf": null, "next_step": null, "needs_yes": null},
+{"source_msg": "M009", "type": "commitment", "owner": "ME", "title": "Book the gas cylinder", "due_text": null, "status": "done", "closed_by": "M010", "status_conf": 0.95, "help": null, "help_conf": null, "next_step": null, "needs_yes": null},
+{"source_msg": "M012", "type": "commitment", "owner": "P03", "title": "Raju picks Anya up from tuition at 6", "due_text": "6 baje", "status": "done", "closed_by": "M013", "status_conf": 0.95, "help": null, "help_conf": null, "next_step": null, "needs_yes": null},
+{"source_msg": "M014", "type": "commitment", "owner": "P01", "title": "Karan calls the plumber about the leaking tap", "due_text": null, "status": "open", "closed_by": null, "status_conf": 0.8, "help": "leave", "help_conf": 0.9, "next_step": null, "needs_yes": null},
+{"source_msg": "M016", "type": "question", "owner": "ME", "title": "Decide whether to take Zest at 60k a month", "due_text": "by Monday", "status": "open", "closed_by": null, "status_conf": 0.9, "help": "remind", "help_conf": 0.8, "next_step": null, "needs_yes": null},
+{"source_msg": "M017", "type": "commitment", "owner": "P05", "title": "Vikram sends Orbit the October invoice", "due_text": "today", "status": "open", "closed_by": null, "status_conf": 0.7, "help": "leave", "help_conf": 0.9, "next_step": null, "needs_yes": null},
+{"source_msg": "M018", "type": "deadline", "owner": "ME", "title": "Halcyon pitch deck due Friday", "due_text": "Friday", "status": "open", "closed_by": null, "status_conf": 0.9, "help": "remind", "help_conf": 0.8, "next_step": null, "needs_yes": null},
+{"source_msg": "M022", "type": "followup", "owner": "P07", "title": "Das Printers sends brochure proofs", "due_text": "kal shaam tak", "status": "done", "closed_by": "M024", "status_conf": 0.9, "help": null, "help_conf": null, "next_step": null, "needs_yes": null},
+{"source_msg": "M027", "type": "commitment", "owner": "ME", "title": "Send Rohan the training plan", "due_text": null, "status": "dropped", "closed_by": "M028", "status_conf": 0.9, "help": null, "help_conf": null, "next_step": null, "needs_yes": null}
 ]}
 
 === user ===

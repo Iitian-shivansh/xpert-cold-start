@@ -234,5 +234,51 @@ class Lexicon(unittest.TestCase):
             shutil.rmtree(d)
 
 
+class MeSilentCap(unittest.TestCase):
+    """A 1:1 chat where ME (almost) never writes keeps only its last few money / deadline / ask candidates (D14)."""
+
+    def rows(self, n_cue=12, me_msgs=0):
+        m = Msgs()
+        ids = []
+        for i in range(n_cue):
+            ids.append(m.add("D1", "P1", "pls pay 1200 by friday, invoice %d" % i, gap=3600))
+            m.add("D1", "P1", "did you like the new colours %d?" % i)        # question / time cues only
+            m.add("D1", "P1", "store opens at 10 am")
+        for _ in range(me_msgs):
+            m.add("D1", "ME", "ok")
+        return m.rows, ids
+
+    def test_cap_keeps_the_last_cue_candidates(self):
+        rows, ids = self.rows()
+        got, c = found(rows)
+        self.assertEqual(candidates.me_silent_chats(c), {"D1"})
+        self.assertEqual(sorted(got), sorted(ids[-config.LOOP_ME_SILENT_KEEP:]))
+
+    def test_off_and_zero(self):
+        rows, ids = self.rows()
+        old = config.LOOP_ME_SILENT_KEEP
+        try:
+            config.LOOP_ME_SILENT_KEEP = None
+            got, _ = found(rows)
+            self.assertTrue(set(ids) <= set(got) and len(got) > len(ids))
+            config.LOOP_ME_SILENT_KEEP = 0
+            got, _ = found(rows)
+            self.assertEqual(got, {})
+        finally:
+            config.LOOP_ME_SILENT_KEEP = old
+
+    def test_chat_where_me_writes_is_not_capped(self):
+        rows, ids = self.rows(n_cue=8, me_msgs=5)          # 29 msgs, ME 5 (17%)
+        got, c = found(rows)
+        self.assertEqual(candidates.me_silent_chats(c), set())
+        self.assertTrue(set(ids) <= set(got))
+
+    def test_short_chat_is_not_capped(self):
+        rows, ids = self.rows(n_cue=6)                     # 18 msgs < LOOP_ME_SILENT_MIN_MSGS
+        got, c = found(rows)
+        self.assertEqual(candidates.me_silent_chats(c), set())
+        self.assertTrue(set(ids) <= set(got))
+
+
 if __name__ == "__main__":
     unittest.main()

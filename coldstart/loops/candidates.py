@@ -16,6 +16,11 @@ A message is a candidate when all of these hold:
      LOOP_TURN_CUES, a message also takes the cues of the other messages in its turn, so the "Blue one"
      after "Need a new kettle" counts.
 
+1:1 chats where ME is (almost) silent -- at least LOOP_ME_SILENT_MIN_MSGS messages, ME at most
+LOOP_ME_SILENT_ME_SHARE of them (a vendor's offers, a shop's updates) -- keep only their last
+LOOP_ME_SILENT_KEEP candidates that carry a LOOP_ME_SILENT_CUES cue (money, a deadline, a direct ask), so a
+vendor chasing an unanswered payment still reaches the model but a feed doesn't fill whole requests (D14).
+
 With LOOP_OCCASIONS, the first birthday / anniversary wish of each IST day in an in-scope group is a
 candidate too, whether or not it involves ME (scope "group:occasion"). The dev key labels "wish X"
 loops; the hand-labelled public example has none, so this is a switch.
@@ -246,8 +251,39 @@ def find(c, days=None, margin_days=None, types=None, silent_family=None):
             cand, _ = _assess(c, m, scopes.get(cid), ms, i, me_idx, name_re, start, occasions)
             if cand:
                 out.append(cand)
+    out = cap_me_silent(c, out)
     out.sort(key=lambda x: (x.ts, x.msg_id))
     return out
+
+
+def me_silent_chats(c):
+    """1:1 chats (incl. 2-person groups) with >= LOOP_ME_SILENT_MIN_MSGS messages, ME <= the share."""
+    out = set()
+    for cid, ms in c.by_chat.items():
+        ch = c.chats.get(cid)
+        if ch is None or (ch.is_group and len(ch.participants) > config.LOOP_DIRECT_MAX_PARTICIPANTS):
+            continue
+        if len(ms) >= config.LOOP_ME_SILENT_MIN_MSGS and sum(m.is_me for m in ms) <= config.LOOP_ME_SILENT_ME_SHARE * len(ms):
+            out.add(cid)
+    return out
+
+
+def cap_me_silent(c, cands):
+    """Candidates with ME-silent 1:1 chats cut to their last LOOP_ME_SILENT_KEEP cue-bearing ones (None = off)."""
+    if config.LOOP_ME_SILENT_KEEP is None:
+        return cands
+    silent = me_silent_chats(c)
+    if not silent:
+        return cands
+    keep = set()
+    by_chat = {}
+    for x in cands:
+        if x.chat_id in silent and any(k in x.cues for k in config.LOOP_ME_SILENT_CUES):
+            by_chat.setdefault(x.chat_id, []).append(x)
+    for xs in by_chat.values():
+        xs.sort(key=lambda x: (x.ts, x.msg_id))
+        keep.update(x.msg_id for x in xs[-config.LOOP_ME_SILENT_KEEP:] if config.LOOP_ME_SILENT_KEEP > 0)
+    return [x for x in cands if x.chat_id not in silent or x.msg_id in keep]
 
 
 def explain(c, msg_id, days=None, margin_days=None):

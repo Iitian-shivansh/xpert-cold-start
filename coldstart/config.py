@@ -109,6 +109,11 @@ LOOP_OCCASIONS = True              # first birthday/anniversary wish per in-scop
 LOOP_SILENT_FAMILY_GROUPS = True   # family-typed groups where ME never writes are in scope (all cue messages).
                                    # On (D9): dev +10 candidates, 0 extra requests; the hand-labelled example has
                                    # loops in such a group
+LOOP_ME_SILENT_MIN_MSGS = 20       # a 1:1 chat with at least this many messages ...
+LOOP_ME_SILENT_ME_SHARE = 0.05     # ... where ME wrote at most this share is "ME-silent" (offers, a vendor's feed):
+LOOP_ME_SILENT_KEEP = 5            # ... only its last this many candidates with one of these cues go to the model (None = no cap)
+LOOP_ME_SILENT_CUES = ("money", "deadline", "request")   # D14. Dev: 4 such chats, 0 key loops, 10 -> 8 chunks;
+                                   # 7 if skipped outright, but capped so an unanswered payment chase still goes
 
 # --- open loops: chunks (coldstart/loops/chunks.py, plan 4.5 c) --------------------
 # Free models limit requests, not tokens: few, big chunks centred on candidates, several chats each.
@@ -210,8 +215,9 @@ GOAL_MAX_TOKENS = 6000             # completion budget for the one goals request
 # already running gets at most LLM_DEADLINE_GRACE_S more. Whatever is left falls back.
 LLM_DEADLINE_S = 20 * 60
 LLM_DEADLINE_GRACE_S = 4 * 60
-LLM_TIMEOUT_S = 240                # one HTTP call, a hard wall-clock cap (D12). Re-set when the model is chosen:
-                                   # >= ~1.5x its slowest chunk, or its long chunks fail on every attempt
+LLM_TIMEOUT_S = 120                # one HTTP call, a hard wall-clock cap (D12). Must stay >= ~1.5x the named model's
+                                   # slowest call. D14: Super-VL's slowest dev call 33 s (goals 6 s); 120 s keeps 0 lost
+                                   # chunks even if every call is 2x slower (eval/runtime_sim.py), 60 s does not
 LLM_MAX_ATTEMPTS = 5               # per chunk, including retries after 429 / 5xx / timeouts
 LLM_MAX_BAD_REPLIES = 2            # a reply that isn't usable JSON is retried at most once more
 LLM_BACKOFF_BASE_S = 4.0           # 4, 8, 16, 32 s (+ up to 1 s jitter), capped below
@@ -227,5 +233,7 @@ LLM_SEED = 7                       # sent only where the model lists `seed`; nev
 LLM_REASONING_BY_MODEL = {
     # reasoning on: spends the whole 8k completion budget thinking, half the chunks come back empty (D8)
     "nvidia/nemotron-3-ultra-550b-a55b": {"enabled": False},
+    # the model we name (D14). Off as in the bake-off: 0 reasoning tokens, 8/8 chunks valid JSON, 33 s slowest
+    "nvidia/nemotron-3.5-super-vl": {"enabled": False},
 }
 LLM_REASONING = None

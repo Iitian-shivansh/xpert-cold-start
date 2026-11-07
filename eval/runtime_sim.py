@@ -30,12 +30,13 @@ sys.path.insert(0, str(ROOT))
 from coldstart import config  # noqa: E402
 
 
-def call_times(path):
+def call_times(path, model=None, tag_prefix="loops/"):
+    """Reasoning-off call times from usage.jsonl, optionally of one model and one prompt version."""
     rows = [json.loads(x) for x in open(path, encoding="utf-8") if x.strip()]
     ts = [r["seconds"] for r in rows if r.get("seconds") and (r.get("reasoning_tokens") or 0) == 0
-          and str(r.get("tag", "")).startswith("loops/")]
+          and str(r.get("tag", "")).startswith(tag_prefix) and (model is None or r.get("model") == model)]
     if not ts:
-        raise SystemExit("no reasoning-off loop calls in %s" % path)
+        raise SystemExit("no reasoning-off %s calls%s in %s" % (tag_prefix, " of " + model if model else "", path))
     return ts
 
 
@@ -94,6 +95,8 @@ def pct(xs, q):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--usage", default=str(ROOT / "usage.jsonl"))
+    ap.add_argument("--model", help="only this model's calls (default: every model in usage.jsonl)")
+    ap.add_argument("--tag-prefix", default="loops/", help="only calls whose tag starts with this, e.g. loops/loops-v3/")
     ap.add_argument("--chunks", type=int, nargs="+", default=[15, 25])
     ap.add_argument("--workers", type=int, nargs="+", default=[3, 5, 8])
     ap.add_argument("--p-fail", type=float, nargs="+", default=[0.1, 0.25])
@@ -106,7 +109,7 @@ def main(argv=None):
     ap.add_argument("--runs", type=int, default=20000)
     ap.add_argument("--seed", type=int, default=1)
     args = ap.parse_args(argv)
-    times = call_times(args.usage)
+    times = call_times(args.usage, args.model, args.tag_prefix)
     st = sorted(times)
     print("%d reasoning-off loop calls: median %.0fs, p90 %.0fs, max %.0fs, sum %.0fs"
           % (len(st), pct(st, .5), pct(st, .9), st[-1], sum(st)))

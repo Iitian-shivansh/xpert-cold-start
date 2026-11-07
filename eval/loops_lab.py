@@ -329,7 +329,7 @@ def main(argv=None):
     ap.add_argument("--prompt", default=str(extract.PROMPT_PATH), help="the prompt file the cached run used")
     ap.add_argument("--chars-per-token", type=float, help="LOOP_CHARS_PER_TOKEN of the cached run")
     ap.add_argument("--chunk-tokens", type=int, help="LOOP_CHUNK_TOKENS of the cached run")
-    ap.add_argument("--model", default=os.environ.get("LLM_MODEL") or "nvidia/nemotron-3-ultra-550b-a55b:free")
+    ap.add_argument("--model", default=os.environ.get("LLM_MODEL") or "nvidia/nemotron-3.5-super-vl:free")
     ap.add_argument("--reasoning", default=os.environ.get("COLDSTART_LLM_REASONING") or '{"enabled": false}')
     ap.add_argument("--v1-chunks", action="store_true",
                     help="chunk settings of the loops-v1 run (3.2 chars/token, 7000-token chunks, no group types)")
