@@ -105,6 +105,7 @@ class Client:
         self.cache = cache or cache_only
         self.cache_only = cache_only         # replay cached replies only; a miss raises instead of calling
         self.usage_path = usage_path
+        self._usage_warned = False
         self.openrouter = "openrouter.ai" in self.base
         if free_only and not model.endswith(":free"):
             raise LLMError("dev run refuses the paid model %r: use a ':free' id, or set COLDSTART_ALLOW_PAID=1" % model)
@@ -395,8 +396,13 @@ class Client:
             if cost is not None:
                 t["cost"] += float(cost)
                 t["cost_known"] += 1
-            with open(self.usage_path, "a", encoding="utf-8") as f:
-                f.write(json.dumps(row) + "\n")
+            try:                        # a read-only cwd must not throw away a good reply
+                with open(self.usage_path, "a", encoding="utf-8") as f:
+                    f.write(json.dumps(row) + "\n")
+            except OSError as e:
+                if not self._usage_warned:
+                    self._usage_warned = True
+                    _log("could not write %s (%s): reply kept" % (self.usage_path, type(e).__name__))
 
     # ------------------------------------------------------------------ fan-out
     def map(self, fn, items, workers=None):

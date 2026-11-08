@@ -77,8 +77,16 @@ class Status(unittest.TestCase):
         self.assertEqual((out[0]["status"], out[0]["help"]), ("done", "assist"))
 
 
+ALL_ROWS = {"waits_overdue", "talk_dated", "assist_cue", "me_dated", "model"}
+
+
 class Help(unittest.TestCase):
+    """The decision table itself, every row allowed to act (HELP_ACT_ROWS = all)."""
+
     def setUp(self):
+        self.rows = Override(HELP_ACT_ROWS=ALL_ROWS)
+        self.rows.__enter__()
+        self.addCleanup(self.rows.__exit__)
         d = Data()
         d.chat("C1", ["P1"], group=False)
         self.a = d.add("C1", "P1", "Can you look at the bill")
@@ -145,10 +153,43 @@ class Help(unittest.TestCase):
         self.assertEqual(extract.to_output(x)["help"], {"action": "remind", "remind_at": "2030-01-09T10:00:00+05:30"})
 
 
+class ShippedRows(unittest.TestCase):
+    """config.HELP_ACT_ROWS as shipped (D16): leave unless a row is trusted; the model alone never acts."""
+
+    def setUp(self):
+        d = Data()
+        d.chat("C1", ["P1"], group=False)
+        self.a = d.add("C1", "P1", "Can you look at the bill")
+        self.c = d.corpus()
+
+    def test_the_models_action_alone_never_goes_out(self):
+        for a in ("assist", "remind"):
+            x = decide(self.c, loop(self.c, self.a, title="Look at the bill", help=a, help_conf=0.99))
+            self.assertEqual(x["help"], "leave")
+            self.assertEqual((x["help_row"], x["help_would"]), ("model", a))
+
+    def test_rows_not_listed_give_leave_and_say_so(self):
+        with Override(HELP_ACT_ROWS=set()):
+            x = decide(self.c, loop(self.c, self.a, title="Approve the bill", due="2030-01-10"))
+        self.assertEqual((x["help"], x["help_would"]), ("leave", "remind"))
+        self.assertIn("row me_dated off", x["policy_why"][-1])
+        self.assertIsNone(x["remind_at"])
+
+    def test_a_listed_row_acts(self):
+        with Override(HELP_ACT_ROWS={"me_dated"}):
+            self.assertEqual(decide(self.c, loop(self.c, self.a, title="Approve the bill", due="2030-01-10"))["help"],
+                             "remind")
+
+
 class HandLabelledExample(unittest.TestCase):
     """The public example's labels, as if the model had proposed them, come out unchanged: status and help."""
 
     def test_policy_keeps_the_examples_status_and_help(self):
+        with Override(HELP_ACT_ROWS=ALL_ROWS):              # the table agrees with every example label ...
+            self._check(exact=True)
+        self._check(exact=False)                            # ... and as shipped it never acts against one
+
+    def _check(self, exact):
         c = build_corpus(*load_input(ROOT / "example"))
         types = contacts.type_groups(c, contacts.build_dossiers(c))
         key = json.loads((ROOT / "example" / "answers" / "answers.json").read_text(encoding="utf-8"))["open_loops"]
@@ -159,8 +200,10 @@ class HandLabelledExample(unittest.TestCase):
             for x in verify.apply(c, loops, types):
                 k = x["key"]
                 self.assertEqual(x["status"], k["status"], (x["source_msg"], x["policy_why"]))
-                if k["status"] == "open":
+                if k["status"] == "open" and exact:
                     self.assertEqual(x["help"], k["help"], (x["source_msg"], x["policy_why"]))
+                elif k["status"] == "open":
+                    self.assertIn(x["help"], (k["help"], "leave"), (x["source_msg"], x["policy_why"]))
 
 
 if __name__ == "__main__":

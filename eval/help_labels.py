@@ -6,6 +6,8 @@
     py eval/help_labels.py score                # cached loops (0 requests): the model's help vs the policy's
     py eval/help_labels.py score --output out.json   # an existing output instead
     py eval/help_labels.py score --diff         # also each labelled loop: label, ours, and the policy rule that fired
+    py eval/help_labels.py table                # per help-table row: right / wrong on my labels and on the example
+    py eval/help_labels.py score --rows talk_dated,me_dated   # any command with only these rows acting ("none" = all leave)
 
 Labels live in data/silver/help.json (gitignored with the rest of data/): a list of
 {"source_msg", "chat_id", "owner", "type", "title", "help"}, help one of assist / remind / leave, or "" for
@@ -174,18 +176,101 @@ def cmd_score(args, chats, messages, answers):
     return 0
 
 
+ROWS = ("waits_overdue", "personal", "talk_dated", "other_owner", "me_asked", "assist_cue", "me_dated", "model")
+
+
+def gold_through_policy(path, labels=None):
+    """The key's open loops with a help label, as if found exactly, through policy.decide with no model help.
+    labels: {source_msg: action} to use instead of the key's own help (dev). Returns [(label, loop)]."""
+    from coldstart.corpus import build_corpus
+    from coldstart.io import load_input
+    from coldstart.loops import policy
+    c = build_corpus(*load_input(path))
+    key = load_json(Path(path) / "answers" / "answers.json")
+    key = dedupe_key.build(key) if labels is not None else key
+    out = []
+    for k in key["open_loops"]:
+        lab = labels.get(k["source_msgs"][0]) if labels is not None else k.get("help")
+        if k["status"] != "open" or not lab:
+            continue
+        s = k["source_msgs"][0]
+        x = {"source_msg": s, "chat_id": k["chat_id"], "ts": c.by_id[s].ts, "type": k["type"],
+             "owner": k["owner"] or "ME", "title": k.get("title") or "", "status": "open", "closed_by": None,
+             "status_conf": None, "due": (k.get("due") or "")[:10] or None, "help": None, "help_conf": None,
+             "next_step": None, "needs_yes": None}
+        out.append((lab, policy.decide(c, x, c.now_ts)))
+    return out
+
+
+def tally(pairs):
+    """[(label, loop)] -> {row: Counter(right / wrong / minus for what the row says, and for what goes out)}."""
+    t = {}
+    for lab, x in pairs:
+        if x is None or x["status"] != "open":
+            continue
+        row = t.setdefault(x["help_row"], Counter())
+        row["n"] += 1
+        row["would " + x["help_would"]] += 1
+        w = x["help_would"]
+        row["w_right" if w == lab else ("w_minus" if lab == "leave" else "w_wrong")] += 1
+        row["label " + lab] += 1
+    return t
+
+
+def cmd_table(args, chats, messages, answers):
+    labels = load_labels()
+    outs = cached_outputs(args.input_dir)
+    internal = outs["policy (4.5 g)"]["_internal"]
+    ours = []
+    for a in open_loops(answers):
+        lab = labels.get(a["source_msgs"][0])
+        if lab:
+            ours.append((lab, next((x for x in internal if x["source_msg"] in a["source_msgs"]), None)))
+    views = [("dev, our loops", tally(ours)),
+             ("dev, key loops", tally(gold_through_policy(args.input_dir, labels))),
+             ("example (key)", tally(gold_through_policy(args.example))) if args.example else ("example", {})]
+    fired = Counter(x["help_row"] for x in internal if x["status"] == "open")
+    print("\nPer row: what the row says, and on labelled loops right / wrong / -1 (it says assist/remind, label leave).")
+    print("'out' = the row is in HELP_ACT_ROWS now (%s)." % ",".join(sorted(config_rows())))
+    head = "%-14s %-5s %-4s %6s" % ("row", "says", "out", "fired")
+    for name, _ in views:
+        head += " | %-20s" % name
+    print(head)
+    for r in ROWS:
+        line = None
+        says = sorted({k[6:] for _, t in views for k in t.get(r, {}) if k.startswith("would ")})
+        line = "%-14s %-5s %-4s %6d" % (r, "/".join(says) or "-", "yes" if r in config_rows() else "", fired.get(r, 0))
+        for _, t in views:
+            n = t.get(r)
+            line += " | %-20s" % ("%d: %d ok %d x %d -1" % (n["n"], n["w_right"], n["w_wrong"], n["w_minus"]) if n else "-")
+        print(line)
+    return 0
+
+
+def config_rows():
+    from coldstart import config
+    return config.HELP_ACT_ROWS
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("cmd", choices=("list", "template", "score"))
+    ap.add_argument("cmd", choices=("list", "template", "score", "table"))
     ap.add_argument("input_dir", nargs="?", default=str(ROOT / "data" / "dev"))
     ap.add_argument("--text", action="store_true", help="list: also print the source message (terminal only)")
     ap.add_argument("--output", help="score: an output.json instead of the cached loops")
     ap.add_argument("--diff", action="store_true", help="score: list each labelled loop, ours and why")
+    ap.add_argument("--rows", help="score/table: rows allowed to act, comma-separated, 'all' or 'none' (default: config)")
+    ap.add_argument("--example", default=str(ROOT / "example"), help="table: hand-labelled example ('' = skip)")
     args = ap.parse_args(argv)
+    if args.rows:
+        from coldstart import config
+        config.HELP_ACT_ROWS = set(ROWS) if args.rows == "all" else (set() if args.rows == "none" else
+                                                                      {r.strip() for r in args.rows.split(",")})
     chats, messages, _, answers = check.load_input(args.input_dir)
     if answers is None:
         raise SystemExit("no answers in %s" % args.input_dir)
-    return {"list": cmd_list, "template": cmd_template, "score": cmd_score}[args.cmd](args, chats, messages, answers)
+    return {"list": cmd_list, "template": cmd_template, "score": cmd_score,
+                       "table": cmd_table}[args.cmd](args, chats, messages, answers)
 
 
 if __name__ == "__main__":

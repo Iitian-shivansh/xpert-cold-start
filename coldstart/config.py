@@ -175,6 +175,12 @@ STATUS_DONE_NEEDS_CUE = False      # True: done needs a closure cue or media (pl
 # Help: the right action earns 1, assist/remind where the key says leave costs 1, leave costs 0. So act only when
 # P(action) > 2 x P(leave). Applied to the model's help_conf c when the decision table is undecided: c > 2(1 - c).
 HELP_ACT_OVER_LEAVE = 2.0
+# Rows of the help table (policy.py) that may put out assist / remind; every other row gives leave. All rows on
+# = the S9 table. "model" = the model's own action when the table is undecided. Set in S15 (D16).
+HELP_ACT_ROWS = {"talk_dated"}     # S15 (D16): no assist/remind row is right on both my dev labels and the example.
+                                  # talk_dated (2/2 on dev, never fires on the example) is on by my call: a dated talk
+                                  # I asked for is a fair remind. me_dated / assist_cue are right there but wrong on dev;
+                                  # the model row is -1 six times and never acts.
 HELP_REMIND_HOUR = 10              # remind at 10:00 IST the day before the due date ...
 HELP_REMIND_SOON_H = 2             # ... but never earlier than this many hours after the data ends (due today / past)
 
@@ -212,7 +218,8 @@ GOAL_SCORE_CHAT = 0.5
 GOAL_SCORE_NO_AREA_PENALTY = 2.0
 
 # --- goals: the LLM call and what is kept (coldstart/goals/extract.py, plan 4.6 steps 3-4) -------------------
-GOAL_MAX_GOALS = 8                 # schema allows 10; fewer, surer goals (F1 on same area + a shared evidence id)
+GOAL_MAX_GOALS = 6                 # schema allows 10; fewer, surer goals (F1 counts precision). 8 -> 6 in S15 (D16):
+                                  # no change on dev (the model gave 4) or the example (2)
 GOAL_EVIDENCE_MAX = 6              # evidence ids kept per goal, all from the lines shown for its clusters
 GOAL_MIN_CONF = None               # drop goals whose confidence is below this; None = off
 GOAL_INCLUDE_SEED = False          # also output the seed goal(s). Off (D13): a seeded goal only counts neither way

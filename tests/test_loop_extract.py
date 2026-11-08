@@ -116,6 +116,11 @@ class ParseReply(unittest.TestCase):
 
 
 class Verify(unittest.TestCase):
+    def setUp(self):                    # these check how assist / remind are written out: let every help row act
+        old = config.HELP_ACT_ROWS
+        config.HELP_ACT_ROWS = {"waits_overdue", "talk_dated", "assist_cue", "me_dated", "model"}
+        self.addCleanup(setattr, config, "HELP_ACT_ROWS", old)
+
     def run_with(self, loops):
         c, cm = example()
         out, rep = extract.run(c, cm, client=FakeClient(loops))

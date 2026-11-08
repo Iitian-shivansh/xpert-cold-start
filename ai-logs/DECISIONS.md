@@ -240,3 +240,23 @@
 - **Failure injection (`eval/inject.py`, a local fake endpoint, 13 modes)**: hang, byte-drip, 500, an HTML body, non-JSON content, a reply cut at `length`, made-up ids, an error body with no choices, 429 with Retry-After, a daily-quota 429, 402, 401, and half the chunks failing. Every mode gave valid output, exit 0, no `done` and no assist/remind from the fallback. With short timings (40 s deadline + 10 s grace) every run ended by 45 s. 402, 401 and the daily 429 stop after 1 request. With the config's timings, the never-answering endpoint ended at 1,244 s (20.7 min), inside the 24-min LLM cap and the 30-min limit.
 - **The paid id `nvidia/nemotron-3.5-super-vl` was never called** (dev is free-only; D14). Its providers may be slower than the free id, or reject a parameter. Two things now cover that: (1) the per-chunk fallback, so a chunk that times out on every attempt (120 s cap × 5) or is cut by the deadline still puts out its strongest candidates, and the run still ends inside the cap; (2) the client now drops the `reasoning` setting on a 400 that names it, as it already did for `response_format` and `seed`, instead of failing every chunk. A slower paid route therefore costs at most the LLM's ~1.8 dev points per failed share of chunks, never the whole loops part.
 - **Tooling note:** `evaluate.py` rewrites `data/keys/answers_dedup.json` for whatever input it scores. So `inject.py` and `permute.py` now build their keys from the input's own answers instead of reading that file. It caught one wrong score this session (the real-timing run scored 0 against the permuted copy's key).
+
+## D16 (S15): help is leave unless a table row is right on my labels and on Meera's
+
+- **Problem (D15).** On my silver labels (24 open dev loops: assist 9 / leave 12 / remind 3) help was 0.00 with Super-VL + `loops-v3`, against 0.50 for always-leave. A wrong assist/remind costs 1 and a missed one costs 0, so a row that acts has to be right more than twice as often as it is wrong.
+- **What changed.** Each row of the help table in `coldstart/loops/policy.py` now has an id (`waits_overdue`, `personal`, `talk_dated`, `other_owner`, `me_asked`, `assist_cue`, `me_dated`, `model`). Only rows listed in `config.HELP_ACT_ROWS` may put out assist or remind; every other row gives leave and says so in `policy_why`. The `model` row (the model's own action when the table is undecided) is never listed, so the model's suggestion alone never produces assist or remind.
+- **Per row** (`py eval/help_labels.py table`, 0 requests): ok / wrong / −1 on labelled loops.
+
+  | row | says | dev, our loops | dev, key loops | Meera, key loops |
+  |---|---|---|---|---|
+  | talk_dated | remind | 2: 2 / 0 / 0 | 2: 2 / 0 / 0 | never fires |
+  | assist_cue | assist | 2: 0 / 0 / 2 | 6: 3 / 1 / 2 | 1: 1 / 0 / 0 |
+  | me_dated | remind | never fires | 3: 0 / 2 / 1 | 2: 2 / 0 / 0 |
+  | model | the model's action | 10: 4 / 0 / 6 | (no model on key loops) | (no model on key loops) |
+  | waits_overdue | remind | never fires | never fires | never fires |
+
+  No assist/remind row is right on both sets, so by the rule help would always be leave: dev help 0.00 → 0.38 (win7 0.35), with 0 −1s; Meera help on her key's loops 1.00 → 0.40.
+- **My decisions after the table:** `talk_dated` is **on** (`HELP_ACT_ROWS = {"talk_dated"}`): 2/2 on my labels, and a dated talk I asked for is a fair remind; it never fires on Meera, so it's untested there rather than wrong. Dev help 0.38 → **0.46** (win7 0.45), still 0 −1s; Meera unchanged at 0.40. And `GOAL_MAX_GOALS` 8 → **6**, since F1 counts precision: no change on dev (the model gave 4) or Meera (2); it only trims a 7th or 8th goal on the hidden set.
+- **Why always-leave scores 0.50 rules-only but 0.38 with the LLM:** under leave-only, help counts the leave-labelled loops we find and keep open. The LLM run misses 3 of them and calls 2 done.
+- **Also fixed in S15:** the client threw away a good reply when `usage.jsonl` couldn't be written (read-only working directory); it now logs once and keeps the reply (test added). The starter `llm.py` has the same weakness.
+

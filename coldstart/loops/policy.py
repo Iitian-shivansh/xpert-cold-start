@@ -115,33 +115,38 @@ def decide(c, x, end_ts):
         if status != "open":
             why.append("%s: %s" % (status, rule))
 
-    # ---- help: a decision table, leave by default (plan 4.5 g) ---------------------------------------
-    action = remind_at = None
+    # ---- help: a decision table, leave by default (plan 4.5 g; D16) -----------------------------------
+    # Each row has an id. A row may put out assist / remind only when config.HELP_ACT_ROWS lists it; any other
+    # row gives leave. help_row / help_would keep what the row said, for eval/help_labels.py table.
+    action = remind_at = row = would = None
     if status == "open":
         body = _loop_text(c, x)
         overdue = bool(x.get("due")) and x["due"] < datetime.fromtimestamp(end_ts, config.IST).date().isoformat()
         title = text.fold(x.get("title") or "")
         if x["owner"] != "ME" and x["type"] == "followup" and overdue:
-            action, rule = "remind", "ME waits on someone, overdue"
+            row, would, rule = "waits_overdue", "remind", "ME waits on someone, overdue"
         elif has("personal", body):
-            action, rule = "leave", "personal"
+            row, would, rule = "personal", "leave", "personal"
         elif x.get("due") and has("talk", body):
-            action, rule = "remind", "a talk or meeting ME has to be in, with a date"
+            row, would, rule = "talk_dated", "remind", "a talk or meeting ME has to be in, with a date"
         elif x["owner"] != "ME":
-            action, rule = "leave", "someone else owns it"
+            row, would, rule = "other_owner", "leave", "someone else owns it"
         elif src.is_me and _is_question(src):
-            action, rule = "leave", "ME asked and waits for the answer"
+            row, would, rule = "me_asked", "leave", "ME asked and waits for the answer"
         elif has("assist", title):
-            action, rule = "assist", "ME owns, private reversible prep"
+            row, would, rule = "assist_cue", "assist", "ME owns, private reversible prep"
         elif x.get("due") or x["type"] == "deadline":
-            action, rule = "remind", "ME owns, only ME can do it, has a date"
+            row, would, rule = "me_dated", "remind", "ME owns, only ME can do it, has a date"
         else:
             # The table is undecided: the model's action counts only when P(action) > ratio x P(leave).
             a, q, r = x.get("help"), x.get("help_conf"), config.HELP_ACT_OVER_LEAVE
             if a in ("assist", "remind") and q is not None and q > r * (1 - q):
-                action, rule = a, "table undecided, model %s at %.2f" % (a, q)
+                row, would, rule = "model", a, "table undecided, model %s at %.2f" % (a, q)
             else:
-                action, rule = "leave", "table undecided, model not sure enough"
+                row, would, rule = "model", "leave", "table undecided, model not sure enough"
+        action = would
+        if would != "leave" and row not in config.HELP_ACT_ROWS:
+            action, rule = "leave", "%s (row %s off: would be %s)" % (rule, row, would)
         why.append("help %s: %s" % (action, rule))
         if action == "remind":
             remind_at = _remind_at(x.get("due"), end_ts)
@@ -149,7 +154,7 @@ def decide(c, x, end_ts):
             x["needs_yes"] = has("outward", body)
 
     x.update(status=status, closed_by=closer_id if status != "open" else None, help=action, remind_at=remind_at,
-             policy_why=why)
+             policy_why=why, help_row=row, help_would=would)
     return x
 
 

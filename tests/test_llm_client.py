@@ -292,6 +292,11 @@ class CacheDeadlineGuards(Base):
         res = c.map(f, range(5), workers=5)
         self.assertEqual([r if not isinstance(r, Exception) else "E" for r in res], [0, 1, "E", 3, 4])
 
+    def test_unwritable_usage_file_keeps_the_reply(self):
+        self.fake.script = [ok('{"a": 1}')]
+        c = Client(self.fake.base, "sk-test", "m:free", usage_path=os.path.join(self.usage, "no", "such", "dir.jsonl"))
+        self.assertEqual(c.chat([{"role": "user", "content": "x"}]).content, '{"a": 1}')
+
     def test_key_never_in_usage_or_cache(self):
         self.fake.script = [ok("{}")]
         c = self.client(cache=True)
