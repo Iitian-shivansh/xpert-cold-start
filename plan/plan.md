@@ -69,13 +69,15 @@
 
 ---
 
-### 1.4 Organiser answers (FAQ, 4 Nov) that change the plan
+### 1.4 Organiser answers (FAQ, 4 and 8 Nov) that change the plan
 
 | Question | Answer | What changes |
 |---|---|---|
 | Models and providers | Scoring runs through **OpenRouter**; any listed model, named by its exact id. `json_object` and `seed` support depend on the model. **They run the code once**, and many providers ignore `seed`. | Develop and test on OpenRouter. Feature-detect `json_object`. Never rely on `seed`; determinism comes from the rule layer. Put the exact model id in the write-up. |
 | `loops_scored_from` | **Midnight IST at the start of the day 14 days before the data ends.** The code never sees it; list every loop and the checker drops earlier ones. Earlier weeks are context. | Compute the cutoff exactly and extract only from it (with a 1-day margin). `window_sim` should use the same midnight-IST rule. |
 | `voice_transcript`, `quoted_id` | ~50 voice transcripts in ~17,000 messages, treated as text. **`quoted_id` is null everywhere**, dev and hidden; the brief was wrong. | Hidden size is ~17k, not 15k. Build nothing that depends on quotes; the existing quote handling is harmless but is dead code. |
+| Keys or credits for testing (8 Nov) | **No.** Candidates pay for their own testing; working cheaply is part of the challenge. Suggested: test on a small slice of dev, cache responses to disk, batch calls, use free or cheap OpenRouter models. **They score with their own key.** | Already how we work: `--loop-chats` / `--max-chunks` / `--dry-run` slices, the `.cache/llm/` replay (0 requests), ~9k-token multi-chat chunks, `:free` ids for development. Show this with numbers in the write-up. Their single shared key is why we name the paid id (D14). |
+| Which AI tools count for `ai-logs/` (8 Nov) | Any tool is fine; put in whatever transcript the tool exports. **The logs are read to see how you work, not to count how much AI you used.** | Keep the logs verbatim and the README index honest about who found what; the steering decisions are what's being read. |
 
 ---
 
