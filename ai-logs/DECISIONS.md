@@ -260,3 +260,18 @@
 - **Why always-leave scores 0.50 rules-only but 0.38 with the LLM:** under leave-only, help counts the leave-labelled loops we find and keep open. The LLM run misses 3 of them and calls 2 done.
 - **Also fixed in S15:** the client threw away a good reply when `usage.jsonl` couldn't be written (read-only working directory); it now logs once and keeps the reply (test added). The starter `llm.py` has the same weakness.
 
+## D17 (S15): `loops-v4`, an invented loop few-shot, so Meera tests the loops LLM fairly
+
+- **Why.** Up to `loops-v3` the loop prompt's few-shot was the public Meera example itself, so the LLM's Meera loop scores (1.00 / 1.00) said nothing. Meera is our only hand-labelled test, and the hidden key is hand-labelled, so before deciding whether the loops LLM stays I had the example replaced, as the goals prompt already does (D13).
+- **What changed.** `coldstart/prompts/loops_extract.md` → `loops-v4`: a new invented example in the same rendered format, covering the same cases (an ask ME agreed to → assist with a yes; a question and a task closed by ME's reply; a staff promise in a family group closed later; a spouse's and a colleague's own promises → leave; a decision and a deadline ME owns → remind; a vendor followup closed by delivery; ME's promise cancelled by the friend; not-loops: a team goal, a status update, a casual plan, an instruction). The instructions are word for word the same. No name in it occurs in dev or the example data (two that did were swapped out before the run).
+- **Runs** (Super-VL `:free`, 9 requests in all; goals from cache):
+
+  | | Meera loops found | Meera loops closed | Meera total /74 | dev found (dedup / win7) | dev closed (dedup / win7) | dev total /64 | help, my labels |
+  |---|---|---|---|---|---|---|---|
+  | LLM, `loops-v4` | **0.86** (9/10, P 0.82) | **0.90** | **51.5** | 0.25 / 0.29 | 0.38 / 0.26 | 34.1 | 0.42 |
+  | LLM, `loops-v3` (few-shot = Meera, not fair) | 1.00 | 1.00 | 54.9 | 0.22 / 0.25 | 0.40 / 0.30 | 33.9 | 0.46 |
+  | rules only | 0.55 (6/10, P 0.50) | 0.40 | 40.1 | 0.18 / 0.22 | 0.35 / 0.38 | 32.1 | 0.50 |
+
+  On Meera, v4 misses 1 loop (the dropped training-plan promise, put on the friend's question one line earlier) and adds 2; every matched status is right. Rules only misses 4 (three of them done loops) and calls a done and a dropped loop open. Meera has only 10 loops and this is one run, but +4.4 found and +7.0 closed points is far outside the ±1-loop noise.
+- **v4 stays the prompt** whatever is decided on the loops LLM: it is the fair one, and dev is the same within noise (34.1 vs 33.9).
+

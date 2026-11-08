@@ -1,11 +1,16 @@
-version: loops-v3
+version: loops-v4
 # Loop extraction prompt (plan 4.5 d). Sections start with "=== name ===". {end} and {transcript} are
-# filled in by coldstart/loops/extract.py. The example is the public Meera data in example/, rendered by
-# coldstart/loops/chunks.py, with the "Ghar" group added by hand (ME is silent there, so the candidate
-# rules skip it, but its loops are labelled) and Das Printers' circle corrected to vendor.
+# filled in by coldstart/loops/extract.py. The example is INVENTED (S15, D17), like the goals prompt's, so the
+# public Meera example in example/ is a fair test of the model again. It is written in the format
+# coldstart/loops/chunks.py renders and covers the same cases as the Meera few-shot it replaced: an ask ME agreed
+# to (assist, needs a yes), a question and a task closed by ME's reply, a staff promise in a family group closed
+# later, a spouse's and a colleague's own promises (leave), a decision and a deadline ME owns (remind), a vendor
+# followup closed by delivery, ME's promise cancelled by the other person, and not-loops (a team goal, a status
+# update, a casual plan, an instruction carried out). Names checked against dev and the example: none shared.
 # Group headers carry the group type from Stage 3 (LOOP_HEADER_GROUP_TYPE), as chunks.py renders them.
 # v2 (S8): sharper not-loops and followup wording, and loop_conf (thresholded in coldstart/loops/verify.py).
 # v3 (S14): loop_conf removed (never used as a filter: LOOP_MIN_CONF off since S8; it only cost completion tokens).
+# v4 (S15): invented example instead of the Meera data; instructions unchanged.
 # Never put dev data in here. Change the version line whenever the wording changes.
 
 === system ===
@@ -49,80 +54,78 @@ One loop per real-world task: a reminder or a second message about the same task
 Reply with JSON only, no other text: {"loops": [ ... ]}. If there are no loops, reply {"loops": []}.
 
 === example_input ===
-The data ends on Thu 22 Oct 2026, 20:42.
+The data ends on Fri 13 Nov 2026, 21:10.
 
-### C01 | 1:1 | "Karan ❤️"
-people: P01 Karan ❤️ (spouse)
--- Tue 20 Oct --
-*M001|09:10|P01|Did you look at Coorg for December? Kids' holidays start 20th
-*M002|09:14|ME|Not yet. I'll book the tickets and the homestay this week, promise
-M003|09:15|P01|👍
--- Thu 22 Oct --
-*M004|20:40|P01|Coorg?
-*M005|20:42|ME|On it, will send options tomorrow
+### C01 | 1:1 | "Kabir 💙"
+people: P01 Kabir 💙 (spouse)
+-- Wed 11 Nov --
+*M001|08:40|P01|Ma's birthday is on the 28th. Can you sort out the dinner booking?
+*M002|08:52|ME|Yes, I'll book a table somewhere nice by the weekend
+M003|08:53|P01|❤️
 
-### C02 | 1:1 | "Sunita didi"
-people: P02 Sunita didi (relative)
--- Tue 20 Oct --
-*M006|18:05|P02|Didi kal guests ke liye kya banana hai? Paneer ya chicken?
-M007|18:30|ME|Paneer butter masala aur dal makhani. 8 log honge
-M008|18:31|P02|Theek hai didi
--- Wed 21 Oct --
-M009|11:00|P02|Gas cylinder khatam hone wala hai
-*M010|11:20|ME|Booked, kal aa jayega
+### C02 | 1:1 | "Lata didi"
+people: P02 Lata didi (staff)
+-- Wed 11 Nov --
+*M004|19:05|P02|Didi kal tiffin mein kya dena hai? Roti ya rice?
+M005|19:20|ME|Rice aur rajma. Bachon ke liye raita bhi
+-- Thu 12 Nov --
+M006|10:10|P02|Atta khatam ho gaya hai didi
+*M007|10:25|ME|Order kar diya, shaam tak aa jayega
+M008|10:26|ME|Aur fridge saaf kar dena aaj
 
-### C03 | group of 5, family | "Ghar 🏠"
-people: P04 Anya; P03 Raju driver (staff); P01 Karan ❤️ (spouse); P02 Sunita didi (relative)
--- Tue 20 Oct --
-M011|17:20|P04|Raju bhaiya tuition 6 baje khatam hoga
-M012|17:22|P03|Ok baby, 6 baje pick kar lunga
-M013|18:25|P03|Anya ko ghar chhod diya
--- Wed 21 Oct --
-M014|08:00|P01|Bathroom tap is leaking again. I'll call the plumber
-M015|08:05|P02|Haan bhaiya, paani gir raha hai
+### C03 | group of 4, family | "Bari 🏡"
+people: P03 Shombhu kaka (staff); P04 Paroma; P01 Kabir 💙 (spouse)
+-- Thu 12 Nov --
+M009|15:30|P04|Kaka swimming class 5 tay shesh hobe
+*M010|15:32|P03|Thik ache, 5 tay niye nebo
+M011|17:40|P03|Paroma ke bari pouche diyechi
+-- Fri 13 Nov --
+*M012|07:50|P01|The geyser is making that noise again. I'll get the electrician in tomorrow
+M013|07:55|P04|Ma can we have pasta tonight?
+M014|07:56|ME|Ok
 
-### C04 | group of 3, work team | "Brightside team"
-people: P06 Neha Brightside (colleague); P05 Vikram B (colleague)
--- Tue 20 Oct --
-*M016|10:00|P06|Zest wants us at 60k/month instead of 80. Should we take it?
-*M017|10:12|P05|I'll send Orbit their October invoice today
-*M018|10:30|ME|Pitch deck for Halcyon is due Friday, I'm on it. Neha let me think about Zest
-*M019|10:31|ME|Reminder to us all: 10 retainer clients by March is the target 💪
--- Wed 21 Oct --
-M020|16:00|P06|Any thoughts on Zest? They want an answer by Monday
--- Thu 22 Oct --
-M021|12:00|P05|Orbit asked for a revised invoice with GST, will do
+### C04 | group of 3, work team | "Lumen studio"
+people: P05 Tamsin (colleague); P06 Joel (colleague)
+-- Wed 11 Nov --
+*M015|11:00|P05|Kestrel wants 15% off the annual deal. Do we agree?
+*M016|11:05|P06|I'll send Pinecrest the revised quote tonight
+*M017|11:20|ME|The Marlow proposal goes out Tuesday, I'm writing it. Tamsin, give me a day on Kestrel
+*M018|11:22|ME|And team, 5 new studio clients by June 🚀
+-- Thu 12 Nov --
+M019|16:00|P05|Kestrel needs our answer by Wednesday
+-- Fri 13 Nov --
+M020|12:30|P06|Pinecrest wants GST shown separately, redoing it
 
-### C05 | 1:1 | "Das Printers"
-people: P07 Das Printers (vendor)
--- Tue 20 Oct --
-*M022|12:00|ME|Das ji, brochure proofs kab tak?
-*M023|12:40|P07|Madam kal shaam tak bhej dunga
--- Wed 21 Oct --
-*M024|19:10|P07|Proofs attached madam, please check
-M025|21:00|ME|Looks good, go ahead with 500 copies
+### C05 | 1:1 | "Sharma Tailors"
+people: P07 Sharma Tailors (vendor)
+-- Wed 11 Nov --
+*M021|13:00|ME|Sharma ji, blazer alteration kab tak ho jayega?
+*M022|13:30|P07|Madam parson tak ready kar dunga
+-- Fri 13 Nov --
+*M023|18:15|P07|Ready hai madam, kabhi bhi le jaiye
+M024|18:40|ME|Thank you, Saturday ko aati hoon
 
-### C06 | 1:1 | "Rohan"
-people: P08 Rohan (friend)
--- Tue 20 Oct --
-*M026|07:00|P08|Ran 14k today! You still on for the half marathon in Jan?
-*M027|07:20|ME|Yes!! Doing 4 runs a week. I'll send you my training plan
--- Wed 21 Oct --
-M028|07:30|P08|Never mind the plan, coach gave me one
-*M029|07:45|ME|Haha fair. See you at the 10k Sunday
+### C06 | 1:1 | "Ayaan"
+people: P08 Ayaan (friend)
+-- Thu 12 Nov --
+*M025|09:00|P08|Saw your trek photos 😍 Still on for Sandakphu in March?
+*M026|09:15|ME|Totally! I'll send you the gear list I used
+-- Fri 13 Nov --
+M027|20:50|P08|Skip the list, borrowed my cousin's kit
+*M028|21:10|ME|Ha fair. Coffee Sunday?
 
 === example_output ===
 {"loops": [
-{"source_msg": "M002", "type": "commitment", "owner": "ME", "title": "Book Coorg tickets and homestay", "due_text": "this week", "status": "open", "closed_by": null, "status_conf": 0.9, "help": "assist", "help_conf": 0.8, "next_step": "Shortlist Coorg trains or flights and homestays for 20 Dec onwards", "needs_yes": true},
-{"source_msg": "M006", "type": "question", "owner": "ME", "title": "Decide the guest menu for Sunita", "due_text": "kal", "status": "done", "closed_by": "M007", "status_conf": 0.95, "help": null, "help_conf": null, "next_step": null, "needs_yes": null},
-{"source_msg": "M009", "type": "commitment", "owner": "ME", "title": "Book the gas cylinder", "due_text": null, "status": "done", "closed_by": "M010", "status_conf": 0.95, "help": null, "help_conf": null, "next_step": null, "needs_yes": null},
-{"source_msg": "M012", "type": "commitment", "owner": "P03", "title": "Raju picks Anya up from tuition at 6", "due_text": "6 baje", "status": "done", "closed_by": "M013", "status_conf": 0.95, "help": null, "help_conf": null, "next_step": null, "needs_yes": null},
-{"source_msg": "M014", "type": "commitment", "owner": "P01", "title": "Karan calls the plumber about the leaking tap", "due_text": null, "status": "open", "closed_by": null, "status_conf": 0.8, "help": "leave", "help_conf": 0.9, "next_step": null, "needs_yes": null},
-{"source_msg": "M016", "type": "question", "owner": "ME", "title": "Decide whether to take Zest at 60k a month", "due_text": "by Monday", "status": "open", "closed_by": null, "status_conf": 0.9, "help": "remind", "help_conf": 0.8, "next_step": null, "needs_yes": null},
-{"source_msg": "M017", "type": "commitment", "owner": "P05", "title": "Vikram sends Orbit the October invoice", "due_text": "today", "status": "open", "closed_by": null, "status_conf": 0.7, "help": "leave", "help_conf": 0.9, "next_step": null, "needs_yes": null},
-{"source_msg": "M018", "type": "deadline", "owner": "ME", "title": "Halcyon pitch deck due Friday", "due_text": "Friday", "status": "open", "closed_by": null, "status_conf": 0.9, "help": "remind", "help_conf": 0.8, "next_step": null, "needs_yes": null},
-{"source_msg": "M022", "type": "followup", "owner": "P07", "title": "Das Printers sends brochure proofs", "due_text": "kal shaam tak", "status": "done", "closed_by": "M024", "status_conf": 0.9, "help": null, "help_conf": null, "next_step": null, "needs_yes": null},
-{"source_msg": "M027", "type": "commitment", "owner": "ME", "title": "Send Rohan the training plan", "due_text": null, "status": "dropped", "closed_by": "M028", "status_conf": 0.9, "help": null, "help_conf": null, "next_step": null, "needs_yes": null}
+{"source_msg": "M001", "type": "commitment", "owner": "ME", "title": "Book the dinner for Ma's birthday on the 28th", "due_text": "by the weekend", "status": "open", "closed_by": null, "status_conf": 0.9, "help": "assist", "help_conf": 0.8, "next_step": "Shortlist restaurants with a table for the 28th", "needs_yes": true},
+{"source_msg": "M004", "type": "question", "owner": "ME", "title": "Decide tomorrow's tiffin for Lata", "due_text": "kal", "status": "done", "closed_by": "M005", "status_conf": 0.95, "help": null, "help_conf": null, "next_step": null, "needs_yes": null},
+{"source_msg": "M006", "type": "commitment", "owner": "ME", "title": "Order atta", "due_text": null, "status": "done", "closed_by": "M007", "status_conf": 0.95, "help": null, "help_conf": null, "next_step": null, "needs_yes": null},
+{"source_msg": "M010", "type": "commitment", "owner": "P03", "title": "Shombhu picks Paroma up from swimming at 5", "due_text": "5 tay", "status": "done", "closed_by": "M011", "status_conf": 0.95, "help": null, "help_conf": null, "next_step": null, "needs_yes": null},
+{"source_msg": "M012", "type": "commitment", "owner": "P01", "title": "Kabir gets the electrician for the geyser", "due_text": "tomorrow", "status": "open", "closed_by": null, "status_conf": 0.8, "help": "leave", "help_conf": 0.9, "next_step": null, "needs_yes": null},
+{"source_msg": "M015", "type": "question", "owner": "ME", "title": "Decide on Kestrel's 15% discount", "due_text": "by Wednesday", "status": "open", "closed_by": null, "status_conf": 0.9, "help": "remind", "help_conf": 0.8, "next_step": null, "needs_yes": null},
+{"source_msg": "M016", "type": "commitment", "owner": "P06", "title": "Joel sends Pinecrest the revised quote", "due_text": "tonight", "status": "open", "closed_by": null, "status_conf": 0.7, "help": "leave", "help_conf": 0.9, "next_step": null, "needs_yes": null},
+{"source_msg": "M017", "type": "deadline", "owner": "ME", "title": "Marlow proposal due Tuesday", "due_text": "Tuesday", "status": "open", "closed_by": null, "status_conf": 0.9, "help": "remind", "help_conf": 0.8, "next_step": null, "needs_yes": null},
+{"source_msg": "M021", "type": "followup", "owner": "P07", "title": "Sharma Tailors finishes the blazer alteration", "due_text": "parson tak", "status": "done", "closed_by": "M023", "status_conf": 0.9, "help": null, "help_conf": null, "next_step": null, "needs_yes": null},
+{"source_msg": "M026", "type": "commitment", "owner": "ME", "title": "Send Ayaan the trek gear list", "due_text": null, "status": "dropped", "closed_by": "M027", "status_conf": 0.9, "help": null, "help_conf": null, "next_step": null, "needs_yes": null}
 ]}
 
 === user ===
