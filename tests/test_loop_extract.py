@@ -133,10 +133,24 @@ class Verify(unittest.TestCase):
         self.assertEqual(rep["dropped_unknown_source"], 1)
 
     def test_ids_from_skipped_chats_are_not_given(self):
-        # C03 (ME silent) is not in any chunk, so a loop sourced there is dropped even though the id exists
+        # C03 (ME silent) is not in any chunk, so a loop sourced there is dropped even though the id exists.
+        # Every loop of that reply was bad, so the chunk counts as garbage and falls back to its candidates.
         out, rep = self.run_with([{"source_msg": "M014", "owner": "P01", "title": "Plumber", "status": "open"}])
-        self.assertEqual(out, [])
+        self.assertNotIn("M014", [l["source_msg"] for l in out])
         self.assertEqual(rep["dropped_unknown_source"], 1)
+        self.assertEqual(rep["chunks_garbage"], 1)
+        self.assertTrue(out and all(l["status"] == "open" and l["help"] == {"action": "leave"} for l in out))
+
+    def test_an_owner_given_as_a_display_name_becomes_that_participant(self):
+        c, cm = example()
+        m = c.by_id["M017"]
+        other = next(x for x in c.by_chat[m.chat_id] if not x.is_me and x.sender_name)
+        out, rep = self.run_with([{"source_msg": "M017", "owner": other.sender_name, "title": "Invoice", "status": "open"},
+                                  {"source_msg": "M018", "owner": "Nobody Atall", "title": "Deck", "status": "open"}])
+        by = {l["source_msg"]: l for l in out}
+        self.assertEqual(by["M017"]["owner"], other.sender_id)
+        self.assertEqual(rep["owner_from_name"], 1)
+        self.assertEqual(rep["dropped_bad_owner"], 1)
 
     def test_closed_by_must_be_later_and_same_chat(self):
         out, rep = self.run_with([
@@ -182,11 +196,43 @@ class Verify(unittest.TestCase):
         out["open_loops"] = out_loops
         self.assertEqual(check.validate(out, chats, messages), [])
 
-    def test_a_failed_chunk_yields_no_loops_and_no_crash(self):
+    def test_a_failed_chunk_falls_back_to_open_leave_loops(self):
         c, cm = example()
         out, rep = extract.run(c, cm, client=FakeClient(exc=StopCalls("quota")))
-        self.assertEqual(out, [])
         self.assertEqual(rep["chunks_failed"], 1)
+        self.assertEqual(rep["chunks_fallback"], 1)
+        self.assertTrue(out)
+        cands = {x.msg_id: x for x in candidates.find(c)}
+        for l in out:
+            self.assertEqual((l["status"], l["closed_by"], l["help"]), ("open", None, {"action": "leave"}))
+            self.assertTrue(set(cands[l["source_msg"]].cues) & set(config.LOOP_FALLBACK_CUES))
+        self.assertEqual(out, sorted(out, key=lambda l: (c.by_id[l["source_msg"]].ts, l["source_msg"])))
+
+    def test_no_llm_falls_back_too_and_the_switch_turns_it_off(self):
+        c, cm = example()
+        failed, _ = extract.run(c, cm, client=FakeClient(exc=StopCalls("quota")))
+        import os
+        old_env, old = os.environ.get("COLDSTART_LLM"), config.LOOP_FALLBACK
+        os.environ["COLDSTART_LLM"] = "0"
+        try:
+            none, rep = extract.run(c, cm)
+            self.assertEqual(none, failed)
+            config.LOOP_FALLBACK = False
+            self.assertEqual(extract.run(c, cm)[0], [])
+        finally:
+            config.LOOP_FALLBACK = old
+            if old_env is None:
+                os.environ.pop("COLDSTART_LLM", None)
+            else:
+                os.environ["COLDSTART_LLM"] = old_env
+
+    def test_fallback_skips_lines_an_answered_chunk_showed(self):
+        from coldstart.loops import fallback
+        c, cm = example()
+        cands, chs = extract.plan(c, cm)
+        all_ = fallback.for_chunks(c, chs, cands)
+        skip = {all_[0]["source_msg"]}
+        self.assertNotIn(all_[0]["source_msg"], [x["source_msg"] for x in fallback.for_chunks(c, chs, cands, skip)])
 
 
 if __name__ == "__main__":

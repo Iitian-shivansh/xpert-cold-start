@@ -152,6 +152,15 @@ LOOP_DEDUPE_MIN_SHARED = 2         # ... and at least this many shared words (v2
 LOOP_BURST_S = 0                   # loops with the same chat, owner and type whose sources are this close in time ...
 LOOP_BURST_MSGS = 3                # ... and in messages are one task (0 = off)
 
+# --- open loops: slim per-chunk fallback (coldstart/loops/fallback.py, D15) ------------------------------
+# A chunk the model didn't answer (failed, timed out, not sent: deadline / quota / no LLM) or answered with
+# garbage puts out its strongest candidates as open / leave loops, which can't cost points on closed or help.
+LOOP_FALLBACK = True
+LOOP_FALLBACK_CUES = ("request", "commitment", "deadline", "money")   # "strongest" = one of these cues;
+                                   # None = every candidate (S13: dev F1 0.15 vs 0.18, Meera 0.62 vs 0.55)
+LOOP_FALLBACK_BAD_SHARE = 0.5      # a reply is garbage when more than this share of its loops has a source id
+                                   # the chunk didn't show, or an owner who isn't in the chat
+
 # --- open loops: status and help policy (coldstart/loops/policy.py, plan 4.5 f-g; D10) -------------------
 # check.py: a right status earns 1 and closing a still-open loop costs 1, so "done" pays only when
 # p - (1 - p) > (1 - p), i.e. p > 2/3. Same for "dropped". The model's status_conf must be above this, and on
@@ -209,6 +218,9 @@ GOAL_MIN_CONF = None               # drop goals whose confidence is below this; 
 GOAL_INCLUDE_SEED = False          # also output the seed goal(s). Off (D13): a seeded goal only counts neither way
                                    # when its evidence overlaps the key's; with other ids it is a false positive
 GOAL_MAX_TOKENS = 6000             # completion budget for the one goals request
+GOAL_FALLBACK_MAX = 5              # when the goals request fails / is never sent / returns garbage: the top this
+                                   # many clusters that have an area become goals (0 = off; D15). S13: silver F1
+                                   # 0.55 at 5 (0.57 at 8), Meera 1.00 at 3 or more
 
 # --- LLM client (coldstart/llm_client.py) -----------------------------------------
 # run.sh must finish in 30 minutes. No call starts after LLM_DEADLINE_S from the pipeline's start; a call

@@ -192,9 +192,32 @@ class Verify(unittest.TestCase):
         self.assertIn("Brightside", client.calls[0][-1]["content"])
         self.assertEqual(set(out[0]), {"title", "area", "type", "horizon", "evidence"})
 
-    def test_failures_give_no_goals(self):
-        self.assertEqual(self.run_with([], exc=StopCalls("quota"))[0], [])
-        self.assertEqual(self.run_with([], raw="not json at all")[0], [])
+    def test_failures_fall_back_to_the_top_clusters(self):
+        want = extract.fallback_goals(self.c, self.ks)
+        self.assertTrue(want)
+        for kw in ({"exc": StopCalls("quota")}, {"raw": "not json at all"},
+                   {"raw": json.dumps({"goals": [{"title": "x", "area": "work", "evidence": ["M999"]}]})}):
+            out, rep, _ = self.run_with([], **kw)
+            self.assertEqual(out, want, kw)
+            self.assertTrue(rep["fallback"], kw)
+        shown = {i for k in self.ks for i in k.shown_ids}
+        for g in want:
+            self.assertIn(g["area"], extract.AREAS)
+            self.assertTrue(g["evidence"] and set(g["evidence"]) <= shown)
+        self.assertLessEqual(len(want), config.GOAL_FALLBACK_MAX)
+
+    def test_a_valid_empty_reply_is_not_a_failure(self):
+        out, rep, _ = self.run_with([])
+        self.assertEqual(out, [])
+        self.assertIsNone(rep["fallback"])
+
+    def test_fallback_off(self):
+        old = config.GOAL_FALLBACK_MAX
+        config.GOAL_FALLBACK_MAX = 0
+        try:
+            self.assertEqual(self.run_with([], exc=StopCalls("quota"))[0], [])
+        finally:
+            config.GOAL_FALLBACK_MAX = old
 
     def test_parse_reply_tolerates_fences_and_lists(self):
         self.assertEqual(extract.parse_reply('```json\n{"goals": [{"a": 1}]}\n```'), [{"a": 1}])

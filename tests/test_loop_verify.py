@@ -144,9 +144,23 @@ class Dedupe(unittest.TestCase):
     def run_rule(self, loops):
         return verify.dedupe(self.c, loops, verify.Context(self.c))
 
-    def test_same_source_twice_keeps_the_first(self):
-        out = self.run_rule([loop(self.c, self.m[0], title="A"), loop(self.c, self.m[0], title="B")])
-        self.assertEqual([x["title"] for x in out], ["A"])
+    def test_same_source_twice_keeps_one_whatever_the_order(self):
+        a, b = loop(self.c, self.m[0], title="A", chunk=1), loop(self.c, self.m[0], title="B", status="done", chunk=0)
+        self.assertEqual([x["title"] for x in self.run_rule([dict(a), dict(b)])], ["B"])     # earlier chunk wins
+        self.assertEqual([x["title"] for x in self.run_rule([dict(b), dict(a)])], ["B"])
+
+    def test_all_rules_give_the_same_output_for_any_order_of_the_models_loops(self):
+        import random
+        base = [loop(self.c, self.m[0], title="Book Goa flight tickets", chunk=0),
+                loop(self.c, self.m[0], title="Book flights", status="done", closed=self.m[1], chunk=1),
+                loop(self.c, self.m[2], title="Book the Goa flight ticket", chunk=1),
+                loop(self.c, self.m[1], title="Send the quote", owner="P1", chunk=0),
+                loop(self.c, self.late, title="Send the quote", chunk=1)]
+        want = json.dumps(verify.apply(self.c, [dict(x) for x in base]))
+        for s in range(8):
+            xs = [dict(x) for x in base]
+            random.Random(s).shuffle(xs)
+            self.assertEqual(json.dumps(verify.apply(self.c, xs)), want, s)
 
     def test_same_task_merges_into_the_earliest_with_the_latest_status(self):
         a = loop(self.c, self.m[0], title="Book Goa flight tickets for Qel")

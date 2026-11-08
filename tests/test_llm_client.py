@@ -174,6 +174,17 @@ class Capabilities(Base):
         self.assertNotIn("response_format", self.fake.bodies[1])
         self.assertNotIn("response_format", self.fake.bodies[2])
 
+    def test_400_on_reasoning_retries_without_it_and_remembers(self):
+        self.fake.script = [(400, {"error": {"message": "Unrecognized parameter: reasoning"}}, {}), ok("{}"), ok("{}")]
+        c = self.client(reasoning={"enabled": False})
+        c.openrouter = True                     # reasoning is an OpenRouter-only field
+        c.chat([{"role": "user", "content": "x"}])
+        c.chat([{"role": "user", "content": "y"}])
+        self.assertIn("reasoning", self.fake.bodies[0])
+        self.assertNotIn("reasoning", self.fake.bodies[1])
+        self.assertNotIn("reasoning", self.fake.bodies[2])
+        self.assertIsNone(c.reasoning)
+
     def test_other_400_is_an_error(self):
         self.fake.script = [(400, {"error": {"message": "context length exceeded"}}, {})]
         with self.assertRaises(LLMError):

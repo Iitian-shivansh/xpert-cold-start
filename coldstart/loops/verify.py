@@ -28,6 +28,7 @@ show the score after each:
 
 Nothing here reads the model's dates or trusts its ids: those were checked before (extract.verify).
 """
+import json
 import re
 from collections import Counter
 
@@ -233,8 +234,16 @@ def title_overlap(a, b):
     return len(a & b) / min(len(a), len(b))
 
 
+def _canon(x):
+    """A total order on loops: time, source, chunk, then every other field. With (ts, source) alone, which of two
+    loops on the same source survives depended on the order the replies listed them (S13: 3 of 5 shuffles of the
+    cached dev replies changed the output). Now the rules see a set, not a sequence."""
+    rest = json.dumps({k: v for k, v in x.items() if k not in ("ts", "source_msg", "chunk")}, sort_keys=True, default=str)
+    return (x["ts"], x["source_msg"], x.get("chunk") if x.get("chunk") is not None else -1, rest)
+
+
 def dedupe(c, loops, ctx):
-    loops = sorted(loops, key=lambda x: (x["ts"], x["source_msg"]))
+    loops = sorted(loops, key=_canon)
     seen, uniq = set(), []
     for x in loops:
         if x["source_msg"] in seen:
@@ -294,4 +303,4 @@ def apply(c, loops, types=None, start_ts=None, stats=None, upto=None):
         if upto is not None and n >= upto:
             break
         loops = fn(c, loops, ctx)
-    return sorted(loops, key=lambda x: (x["ts"], x["source_msg"]))
+    return sorted(loops, key=_canon)

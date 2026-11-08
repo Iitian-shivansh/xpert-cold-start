@@ -13,7 +13,9 @@ the model wasn't shown:
   - a goal whose evidence overlaps an earlier (more confident) goal's is a duplicate and is dropped;
   - goals the model says are the seed goal are not output (config.GOAL_INCLUDE_SEED, D13).
 Then at most GOAL_MAX_GOALS, ranked by confidence and evidence breadth (distinct days).
-No key, a failed call or the deadline: no goals (the rule stages are untouched).
+No LLM, a failed call, the deadline, or garbage (goals came back but none passed the checks): the top
+GOAL_FALLBACK_MAX clusters that have an area become goals by rule (fallback_goals, D15), with their best-ranked
+shown lines as evidence.
 
 CLI: python -m coldstart.goals.extract data/dev --dry-run [--dump]   (sizes / the full prompt into debug/)
 """
@@ -195,6 +197,27 @@ def verify(c, raw, clusters, stats):
     return out
 
 
+def fallback_goals(c, clusters, n=None):
+    """Goals from the rules alone: the best-ranked clusters with an area, best lines as evidence. Deterministic."""
+    from collections import Counter
+    n = config.GOAL_FALLBACK_MAX if n is None else n
+    out = []
+    for k in clusters:
+        if len(out) >= n:
+            break
+        if not k.area:
+            continue
+        ranked = sorted(k.shown, key=lambda x: (-x.rank(k.area), x.msg.ts, x.id))
+        ev = [x.id for x in ranked][:config.GOAL_EVIDENCE_MAX]
+        if not ev:
+            continue
+        words = Counter(w for x in k.members for w in x.recurring)
+        top = [w for w, _ in sorted(words.items(), key=lambda t: (-t[1], t[0]))[:3]]
+        title = "Ongoing %s effort%s" % (k.area, (": " + ", ".join(top)) if top else "")
+        out.append({"title": title[:120], "area": k.area, "type": "milestone", "horizon": "3mo", "evidence": ev})
+    return out
+
+
 def to_output(g):
     return {k: g[k] for k in ("title", "area", "type", "horizon", "evidence")}
 
@@ -213,7 +236,8 @@ STAT_KEYS = ("raw", "evidence_other_cluster", "dropped_no_evidence", "evidence_r
 def run(c, client=None, start=None):
     """Goals for the output and a report dict. Never raises for a failed call (returns no goals)."""
     t0 = time.time()
-    report = {"prompt_version": None, "candidates": 0, "clusters": 0, "lines": 0, "goals": 0, "ok": False}
+    report = {"prompt_version": None, "candidates": 0, "clusters": 0, "lines": 0, "goals": 0, "ok": False,
+              "fallback": None}
     if not c.messages:
         return [], report
     prompt = load_prompt(PROMPT_PATH)
@@ -224,25 +248,32 @@ def run(c, client=None, start=None):
         return [], report
     msgs = messages_for(prompt, c, clusters)
     report["est_tokens"] = sum(est_tokens(m["content"]) for m in msgs)
+
+    def fall(why):
+        goals = fallback_goals(c, clusters)
+        report.update(fallback=why, goals=len(goals), seconds=round(time.time() - t0, 1))
+        _log("%s: %d goals from the rules instead" % (why, len(goals)))
+        return goals, report
+
     if client is None:
         client = Client.from_env(start=start)
     if client is None:
-        return [], report
+        return fall("no LLM")
     try:
         res = client.chat(msgs, max_tokens=config.GOAL_MAX_TOKENS, check=parse_reply,
                           tag="goals/%s" % prompt["version"])
     except (DeadlineReached, StopCalls) as e:
-        _log("not called: %s" % e)
-        return [], report
-    except Exception as e:                 # LLMError and anything unexpected: no goals, rules untouched
-        _log("call failed: %s" % e)
-        return [], report
+        return fall("not called (%s)" % e)
+    except Exception as e:                 # LLMError and anything unexpected: rule goals, rule stages untouched
+        return fall("call failed (%s)" % e)
     if res.finish_reason == "length":
         _log("hit max_tokens: the reply may be cut short")
     stats = {k: 0 for k in STAT_KEYS}
     goals = verify(c, res.parsed, clusters, stats)
     report.update(stats)
     report.update(ok=True, goals=len(goals), cached=res.cached, seconds=round(time.time() - t0, 1))
+    if stats["raw"] and not goals:
+        return fall("garbage reply (%d goals, none passed the checks)" % stats["raw"])
     return [to_output(g) for g in goals], report
 
 
@@ -257,6 +288,8 @@ def format_report(r):
               % (r["raw"], r["goals"], r["dropped_no_evidence"], r["dropped_bad_area"], r["dropped_no_title"],
                  r["dropped_low_conf"], r["dropped_seed"], r["dropped_duplicate"], r["dropped_over_cap"],
                  r["evidence_removed"], r["evidence_other_cluster"]))
+    if r.get("fallback"):
+        s += "\nfallback (%s): %d goals from the top clusters" % (r["fallback"], r.get("goals", 0))
     return s
 
 

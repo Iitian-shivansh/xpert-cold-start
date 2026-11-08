@@ -16,7 +16,7 @@ What it adds:
     and OpenRouter's X-RateLimit-Reset. A daily-quota 429 or a 402 stops all calls instead (retrying
     a used-up quota only burns time), and so do 401/403;
   - response_format json_object and seed, sent only when the model lists them on <base>/models, and
-    dropped (remembered for the run) if the endpoint rejects them anyway. Determinism never depends
+    dropped (remembered for the run) if the endpoint rejects them anyway; so is the reasoning setting (D15). Determinism never depends
     on seed: the organisers run the code once and many providers ignore it;
   - a deadline: no call starts after LLM_DEADLINE_S from the client's start, backoff sleeps never
     cross it, and callers get DeadlineReached so they can fall back;
@@ -207,6 +207,16 @@ class Client:
                 return True
         return False
 
+    def _drop_reasoning(self):
+        """The endpoint rejected the reasoning field (a provider behind the paid id that doesn't take it): send
+        without it from now on rather than fail every chunk. Possible empty replies are then caught by `check`."""
+        with self._lock:
+            if self.reasoning is None:
+                return False
+            self.reasoning = None
+        _log("endpoint rejected the reasoning setting; sending without it from now on")
+        return True
+
     # ------------------------------------------------------------------ cache
     def _cache_key(self, messages, max_tokens, temperature, json_mode):
         blob = json.dumps({"model": self.model, "messages": messages, "max_tokens": max_tokens,
@@ -303,6 +313,9 @@ class Client:
                         attempt -= 1
                         continue
                     if send_seed and "seed" in low and self._drop_cap("seed"):
+                        attempt -= 1
+                        continue
+                    if body.get("reasoning") is not None and "reasoning" in low and self._drop_reasoning():
                         attempt -= 1
                         continue
                     with self._lock:

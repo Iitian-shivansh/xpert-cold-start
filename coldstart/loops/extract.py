@@ -9,13 +9,19 @@ What is checked here, so the output never points at something the model wasn't g
   - source_msg must be an id shown in that chunk, and at or after the loop window's start;
   - closed_by must be shown in the same chunk, in the same chat, and later than the source; otherwise
     it is dropped (null);
-  - owner must be ME or a participant of the chat (else the loop is dropped);
+  - owner must be ME or a participant of the chat. An owner written as a display name instead of an id (S13: 6 of
+    327 loops on the renamed dev copy, 0 on dev) becomes the one participant of that chat with that name; with
+    no match, or two, the loop is dropped;
   - chat_id comes from the source message, never from the model; due comes from our timeparse on the
     model's due_text, never from a date the model computed, and only when due_text is really in that
     chat's lines of the chunk (else both are dropped).
 Then coldstart/loops/verify.py runs the deterministic rules of plan 4.5 e (group owner, source choice,
-dedupe) and, last, the asymmetric status/help policy of 4.5 f-g (coldstart/loops/policy.py). The no-LLM
-fallback (4.5 h) comes later; until then a chunk that fails or misses the deadline yields no loops.
+dedupe) and, last, the asymmetric status/help policy of 4.5 f-g (coldstart/loops/policy.py).
+
+A chunk the model didn't answer (failed, timed out, never sent because of the deadline / quota / no LLM at all,
+or a reply where more than LOOP_FALLBACK_BAD_SHARE of the loops point at ids it wasn't shown) falls back to the
+rules: its strongest candidates go out as open / leave loops (coldstart/loops/fallback.py, D15). A garbage
+reply's loops that did pass the checks are kept too.
 
 Env (dev only): COLDSTART_LOOP_CHATS=C01,C05 sends only those chats; COLDSTART_LOOP_MAX_CHUNKS=N sends
 only the first N chunks. CLI: python -m coldstart.loops.extract data/dev --dry-run [--dump N]
@@ -33,6 +39,7 @@ from .. import config, text, timeparse
 from ..llm_client import Client, DeadlineReached, LLMError, StopCalls
 from . import candidates as cand_mod
 from . import chunks as chunk_mod
+from . import fallback
 from . import verify as rules
 from . import window
 
@@ -128,6 +135,21 @@ def _said_in_chat(c, chunk, chat_id, phrase):
     return False
 
 
+def owner_from_name(c, chat, name):
+    """The one non-ME participant of `chat` whose display name is `name` (or has it as a whole word), else None."""
+    f = " ".join(text.fold(name).split())
+    if not f or chat is None:
+        return None
+    hits = set()
+    for m in c.by_chat.get(chat.chat_id, []):
+        if m.is_me or not m.sender_name or m.sender_id not in chat.participants:
+            continue
+        n = " ".join(text.fold(text.clean(m.sender_name)).split())
+        if f == n or (" " not in f and len(f) >= 3 and f in n.split()) or n.startswith(f + " "):
+            hits.add(m.sender_id)
+    return hits.pop() if len(hits) == 1 else None
+
+
 def verify(c, raw, chunk, start_ts, stats):
     """Raw model loops of one chunk -> checked loop dicts (internal shape). Counts drops in `stats`."""
     shown = set(chunk.ids)
@@ -150,8 +172,12 @@ def verify(c, raw, chunk, start_ts, stats):
         if owner.upper() == "ME":
             owner = "ME"
         elif owner not in (ch.participants if ch else ()):
-            stats["dropped_bad_owner"] += 1
-            continue
+            pid = owner_from_name(c, ch, owner) if owner and not _ID.fullmatch(owner) else None
+            if pid is None:
+                stats["dropped_bad_owner"] += 1
+                continue
+            stats["owner_from_name"] = stats.get("owner_from_name", 0) + 1
+            owner = pid
         title = " ".join(str(r.get("title") or "").split())[:140]
         if not title:
             stats["dropped_no_title"] += 1
@@ -230,7 +256,8 @@ def plan(c, circles, chats=None, max_chunks=None, types=None):
 def run(c, circles, client=None, start=None, types=None):
     """Loops for the output, and a report dict (counts, tokens, prompt version). Never raises."""
     t0 = time.time()
-    report = {"prompt_version": None, "chunks": 0, "chunks_ok": 0, "chunks_failed": 0, "loops": 0}
+    report = {"prompt_version": None, "chunks": 0, "chunks_ok": 0, "chunks_failed": 0, "chunks_garbage": 0,
+              "chunks_fallback": 0, "fallback_loops": 0, "loops": 0}
     if not c.messages:
         return [], report
     prompt = load_prompt()
@@ -243,10 +270,13 @@ def run(c, circles, client=None, start=None, types=None):
                   est_tokens=sum(x.est_tokens for x in chs))
     if client is None:
         client = Client.from_env(start=start)
-    if client is None:
-        return [], report
-    end = end_label(c)
     start_ts = window.window_start(c.now_ts)
+    if client is None:                     # no LLM configured: every chunk falls back to the rules
+        fb = fallback.for_chunks(c, chs, cands)
+        report.update(chunks_fallback=len(chs), fallback_loops=len(fb), loops=len(fb),
+                      seconds=round(time.time() - t0, 1))
+        return [to_output(x) for x in fb], report
+    end = end_label(c)
 
     def one(ch):
         return client.chat(messages_for(prompt, ch, end), max_tokens=config.LOOP_MAX_TOKENS,
@@ -257,19 +287,34 @@ def run(c, circles, client=None, start=None, types=None):
                             "dropped_no_title", "closed_by_removed", "duplicate_source", "raw_loops",
                             "dropped_group_other_owner", "dropped_low_conf", "dropped_unmarked_source", "dropped_me_asked_other",
                             "source_moved", "merged_same_task", "due_text_not_found")}
-    loops = []
+    loops, fell, seen = [], [], set()
     for ch, res in zip(chs, results):
         if isinstance(res, Exception):
             report["chunks_failed"] += 1
             kind = "deadline" if isinstance(res, DeadlineReached) else ("stopped" if isinstance(res, StopCalls) else "failed")
-            _log("%s %s: %s" % (ch.key, kind, res))
+            _log("%s %s: %s; falling back to its candidates" % (ch.key, kind, res))
+            fell.append(ch)
             continue
         report["chunks_ok"] += 1
         if res.finish_reason == "length":
             _log("%s hit max_tokens: the reply may be cut short" % ch.key)
-        stats["raw_loops"] += len(res.parsed)
-        loops.extend(verify(c, res.parsed, ch, start_ts, stats))
+        raw = res.parsed if isinstance(res.parsed, list) else []
+        stats["raw_loops"] += len(raw)
+        bad0 = stats["dropped_unknown_source"] + stats["dropped_bad_owner"]
+        loops.extend(verify(c, raw, ch, start_ts, stats))
+        bad = stats["dropped_unknown_source"] + stats["dropped_bad_owner"] - bad0
+        if raw and bad > config.LOOP_FALLBACK_BAD_SHARE * len(raw):
+            report["chunks_garbage"] += 1
+            _log("%s: %d of %d loops point at ids it wasn't shown or owners not in the chat; "
+                 "falling back to its candidates" % (ch.key, bad, len(raw)))
+            fell.append(ch)
+        else:
+            seen.update(ch.ids)            # the model saw these lines and decided
     loops = rules.apply(c, loops, types, start_ts, stats)
+    taken = seen | {x["source_msg"] for x in loops} | {i for x in loops for i in x.get("merged", ())}
+    fb = fallback.for_chunks(c, fell, cands, taken)
+    report.update(chunks_fallback=len(fell), fallback_loops=len(fb))
+    loops = sorted(loops + fb, key=lambda x: (x["ts"], x["source_msg"]))
     report.update(stats)
     report["loops"] = len(loops)
     report["llm"] = client.summary()
@@ -279,9 +324,11 @@ def run(c, circles, client=None, start=None, types=None):
 
 def format_report(r):
     u = r.get("llm") or {}
-    lines = ["prompt %s: %d chunks (%d ok, %d failed), %d candidates sent, ~%d est. transcript tokens"
+    lines = ["prompt %s: %d chunks (%d ok, %d failed, %d garbage), %d candidates sent, ~%d est. transcript tokens"
              % (r.get("prompt_version"), r.get("chunks", 0), r.get("chunks_ok", 0), r.get("chunks_failed", 0),
-                r.get("candidates", 0), r.get("est_tokens", 0))]
+                r.get("chunks_garbage", 0), r.get("candidates", 0), r.get("est_tokens", 0))]
+    if r.get("chunks_fallback"):
+        lines.append("fallback: %d chunks -> %d rule loops (open / leave)" % (r["chunks_fallback"], r.get("fallback_loops", 0)))
     if u:
         lines.append("model %s: %d requests (%d ok, %d retries, %d rate-limited, %d errors), %d cache hits"
                      % (u["model"], u["requests"], u["ok"], u["retries"], u["rate_limited"], u["errors"], u["cache_hits"]))
@@ -295,9 +342,10 @@ def format_report(r):
             lines.append("calls stopped: " + u["stopped"])
     if "raw_loops" in r:
         lines.append("loops: %d from the model -> %d kept; dropped: unknown source %d, before window %d, occasion %d, "
-                     "bad owner %d, no title %d, duplicate source %d; closed_by removed %d; due_text not in chat %d"
-                     % (r["raw_loops"], r["loops"], r["dropped_unknown_source"], r["dropped_before_window"],
-                        r["dropped_occasion"], r["dropped_bad_owner"], r["dropped_no_title"], r["duplicate_source"],
+                     "bad owner %d (%d more given by name, resolved), no title %d, duplicate source %d; closed_by removed %d; "
+                     "due_text not in chat %d"
+                     % (r["raw_loops"], r["loops"] - r.get("fallback_loops", 0), r["dropped_unknown_source"], r["dropped_before_window"],
+                        r["dropped_occasion"], r["dropped_bad_owner"], r.get("owner_from_name", 0), r["dropped_no_title"], r["duplicate_source"],
                         r["closed_by_removed"], r.get("due_text_not_found", 0)))
         lines.append("rules: dropped %d group loops owned by others, %d below loop_conf, %d unmarked sources, "
                      "%d ME-asked-other; "
