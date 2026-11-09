@@ -40,11 +40,13 @@ STEPS = [
     ("S7: id checks + same-source dedupe", {"LOOP_DROP_GROUP_OTHER_OWNER": False, "LOOP_REQUIRE_MARKED_SOURCE": False,
                                             "LOOP_DROP_ME_ASKED_OTHER": False, "LOOP_SOURCE_CHOICE": None,
                                             "LOOP_MIN_CONF": None, "LOOP_BURST_S": 0, "LOOP_BURST_MSGS": 3,
-                                            "LOOP_DEDUPE_HOURS": 0, "LOOP_STATUS_POLICY": False}),
+                                            "LOOP_DEDUPE_HOURS": 0, "LOOP_STATUS_POLICY": False,
+                                            "LOOP_DROP_ME_SELF_QUESTION": False}),
     ("+ drop others' loops in non-family groups", {"LOOP_DROP_GROUP_OTHER_OWNER": True}),
     ("+ source choice: request (plan)", {"LOOP_SOURCE_CHOICE": "request"}),
     ("+ dedupe same task within 48 h", {"LOOP_DEDUPE_HOURS": 48}),
     ("+ status/help policy (4.5 f-g)", {"LOOP_STATUS_POLICY": True}),
+    ("+ drop ME's own questions (D18, 1a)", {"LOOP_DROP_ME_SELF_QUESTION": True}),
 ]
 VARIANTS = [
     # label, the step it builds on, overrides on top of that step (shown under it, not carried forward)

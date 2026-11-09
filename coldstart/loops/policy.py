@@ -15,7 +15,7 @@ Why the thresholds are what they are (check.py, D10):
 The model's confidences are near-useless on their own (dev: every done it gave was rated 0.9-0.95, right or
 wrong), so the thresholds are a floor, and what decides is whether the closing message shows it:
   done     the model's closing message has a closure cue ("paid", "booked", "bhej diya", "hoye geche"), or is
-           media from the owner after a pay/send ask, or (unless STATUS_DONE_NEEDS_CUE) is any substantive
+           media or a bare link from the owner after a pay/send ask (D18: links too), or (unless STATUS_DONE_NEEDS_CUE) is any substantive
            reply. Vetoed by "not yet" / "later" cues, and by a bare ok / thumbs-up when the source asked no
            question ("call me back" -> "ok" accepts the task, it doesn't close it).
   dropped  the closing message has a cancel cue ("never mind", "rehne do", "lagbe na").
@@ -50,6 +50,11 @@ def has(cat, folded):
 
 def _is_media(m):
     return m.media is not None or m.kind in ("image_caption", "document")
+
+
+def _is_link_only(m):
+    """A message that is just a link (a Drive folder, a payment link): the file or proof itself."""
+    return bool(m.has_text) and bool(cand_mod._URL.search(m.low)) and cand_mod.is_ack_only(m)
 
 
 def _by_owner(m, owner):
@@ -104,12 +109,15 @@ def decide(c, x, end_ts):
             why.append("done->open: the closing message says not yet / later")
         elif low and has("done", low):
             status, rule = "done", "closure cue"
-        elif _is_media(closer) and _by_owner(closer, x["owner"]) and has("pay_send", _loop_text(c, x)):
-            status, rule = "done", "media from the owner after a pay/send ask"
+        elif ((_is_media(closer) or _is_link_only(closer)) and _by_owner(closer, x["owner"])
+              and has("pay_send", _loop_text(c, x))):
+            status, rule = "done", "media or a link from the owner after a pay/send ask"
         elif config.STATUS_DONE_NEEDS_CUE:
             why.append("done->open: no closure cue in the closing message")
-        elif not low or (cand_mod.is_ack_only(closer) and not _is_question(src)):
-            why.append("done->open: a bare ok / media is not a closure (the source asked no question)")
+        elif not low or _is_link_only(closer):
+            why.append("done->open: media or a bare link closes only a pay/send ask, from its owner")
+        elif cand_mod.is_ack_only(closer) and not _is_question(src):
+            why.append("done->open: a bare ok is not a closure (the source asked no question)")
         else:
             status, rule = "done", "substantive reply, no veto"
         if status != "open":

@@ -141,6 +141,8 @@ LOOP_REQUIRE_MARKED_SOURCE = False # drop loops whose source (as the model chose
                                    # with no cue word ("gas is about to run out")
 LOOP_DROP_ME_ASKED_OTHER = False   # drop loops owned by someone else whose source ME wrote. Off: dev +, but the
                                    # hand-labelled example has one (ME asks, the other person owes it)
+LOOP_DROP_ME_SELF_QUESTION = True  # drop question loops ME asked and ME owns (thinking aloud, quick questions).
+                                   # D18: dev -16 extras / -1 match, silver -3 extras, example: never fires
 LOOP_SOURCE_CHOICE = "request"     # ask + ME's acceptance: "request" -> the ask when someone else asked, ME's
                                    # message when ME volunteered; "commitment" -> ME's acceptance; None -> model's
 LOOP_PAIR_MSGS = 4                 # an ask and ME's acceptance are at most this many messages apart ...

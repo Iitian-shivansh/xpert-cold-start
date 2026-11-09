@@ -144,6 +144,22 @@ def me_asked_other(c, loops, ctx):
     return out
 
 
+# --------------------------------------------------------------------------- rule: me_self_question (D18, 1a)
+def me_self_question(c, loops, ctx):
+    """Drop question loops that ME asked and ME owns: ME thinking aloud or asking a quick question in the chat
+    ("need to keep driver?"), not a decision someone is waiting on ME for. Runs after source_choice, on the final
+    source. D18: dev 16 extras dropped for 1 match lost; never fires on the hand-labelled example."""
+    if not config.LOOP_DROP_ME_SELF_QUESTION:
+        return loops
+    out = []
+    for x in loops:
+        if x["type"] == "question" and x["owner"] == "ME" and c.by_id[x["source_msg"]].is_me:
+            _log_drop(ctx.stats, "dropped_me_self_question")
+            continue
+        out.append(x)
+    return out
+
+
 # --------------------------------------------------------------------------- rule: source_choice
 def _cues(m):
     return cand_mod.cues_of(m.low, m.ts) if m.text else {}
@@ -293,7 +309,8 @@ def status_help(c, loops, ctx):
 
 
 RULES = [("group_owner", group_owner), ("min_conf", min_conf), ("marked_source", marked_source), ("me_asked_other", me_asked_other),
-         ("source_choice", source_choice), ("dedupe", dedupe), ("status_help", status_help)]
+         ("source_choice", source_choice), ("me_self_question", me_self_question), ("dedupe", dedupe),
+         ("status_help", status_help)]
 
 
 def apply(c, loops, types=None, start_ts=None, stats=None, upto=None):

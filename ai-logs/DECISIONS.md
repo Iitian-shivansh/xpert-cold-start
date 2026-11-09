@@ -275,3 +275,29 @@
   On Meera, v4 misses 1 loop (the dropped training-plan promise, put on the friend's question one line earlier) and adds 2; every matched status is right. Rules only misses 4 (three of them done loops) and calls a done and a dropped loop open. Meera has only 10 loops and this is one run, but +4.4 found and +7.0 closed points is far outside the ±1-loop noise.
 - **v4 stays the prompt** whatever is decided on the loops LLM: it is the fair one, and dev is the same within noise (34.1 vs 33.9).
 
+
+## D18 (log 19): silver loops, ME's own questions dropped, `loops-v5` measured and not kept
+
+- **Why.** Open loops are 38 of the 100 points. The hidden key is hand-labelled, Meera has only 10 loops, and the dev key is automated. So I labelled real loops myself first, without suggestions: 26 loops in 7 dev chats (C10 from 4 Sep only, C13 and C25 with none), in `data/silver/loops.json` (gitignored). `eval/loop_labels.py` (`chats`, `show <chat> [--from]`, `template`, `check`, `score`) scores an output with check.py's own loop rules on the labelled chats only (and only inside a chat's range). My calls while labelling: a photo plus "pls pay X" are both accepted sources and ME's payment screenshot closes it; a social request whose date passed with no reply is dropped; a client reporting the same kind of bug again days later is a new loop per burst; ME's own dated reminder notes are loops owned by ME.
+- **These fixes come from my 26 labels and are scored on them, so the silver numbers are optimistic.** Meera and dev are the real guards. My rule: keep a part only if Meera doesn't drop and there are no new −1s anywhere.
+- **Baseline** (cache, 0 requests):
+
+  | | silver found | silver closed | Meera found / closed | dev found / closed (dedup) |
+  |---|---|---|---|---|
+  | `loops-v4` | 0.59 (P 0.53, R 0.65) | 0.35 (10 right, 1 −1) | 0.86 / 0.90 | 0.25 / 0.38 |
+  | rules only | 0.47 (P 0.35, R 0.73) | 0.42 (11 right) | 0.55 / 0.40 | 0.18 / 0.35 |
+
+- **Error categories, v4 on silver** (26 labels, 17 matched, 9 missed, 15 extras): extras were question loops ("Decide whether…", ME thinking aloud, quick questions answered in the next lines) 7, other 8 (a payment-reminder bot 3, family broadcasts 2, a repeat of a matched ask 1, 2 more); status errors were done/dropped → ours open 6 (5 closed by proof: ME's payment screenshot ×2, the owner's photo / Drive link / quote document ×3; 1 model-dropped reset by the policy), open → done 1 (ME's "sure" read as done, −1); misses were a client's bug-report bursts with no ask word 4 (C21: only 2 of 17 lines were candidates), source on a nearby line or two loops merged 4, a plain commitment 1. Meera v4: 1 source on a nearby line, 1 extra question loop. Dev v4: question loops 86 out, 8 matched.
+- **Kept: 1a, `LOOP_DROP_ME_SELF_QUESTION`** (`coldstart/loops/verify.py`, after source choice): drop question loops ME asked and ME owns. Silver found 0.59 → 0.62 (3 extras gone, closed unchanged); Meera unchanged (never fires; the example check keeps all 10 key loops); dev 277 → 262 loops, one open key loop lost (dev 34.1 → 33.9, help on my labels 0.42 → 0.38 because I had labelled that loop leave). No new −1s.
+- **Kept: a bare link closes a loop only as media does** (`policy.py`): from the loop's owner, after a pay/send ask, a later line in the same chat. Before, the "bare ok" veto skipped question sources, so anyone's link closed a loop whose source had a "?". Checked on my cases: ME's two payment screenshots and P28's quote document → done; P12's photo after a "check if it arrived" ask, ME's photo after a non-payment ask and a photo from someone else → open. No score change on any set.
+- **Measured, not kept: `loops-v5`** (one run, Super-VL `:free`, 9 requests: 8 dev + 1 Meera; goals from cache). Two instruction changes, the example unchanged: (1b) a question is a loop only when someone is still owed a decision or answer; quick questions and ME thinking aloud are not; (2) the owner sending what was asked (a payment screenshot, the document, the link) in that chat is done.
+
+  | change | silver found / closed | Meera found / closed | dev found / closed | new −1s |
+  |---|---|---|---|---|
+  | 1a (rule, v4 replies) | 0.59 → 0.62 / 0.35 → 0.35 | 0.86 / 0.90 (no change) | 0.25 → 0.26 / 0.38 → 0.37 | none |
+  | 2 (v5 closings reverted to measure it) | no change (fired once, on a duplicate) | no change (didn't fire) | closed 0.35 → 0.38 (8 closings) | none |
+  | 1b + run noise (rest of v5) | 0.62 → 0.64 / 0.35 → 0.31 | 0.86 → 0.87 / 0.90 → 1.00 | 0.26 → 0.25 / 0.37 → 0.35 | 1 on silver |
+
+  Meera rose (51.5 → 53.0), but the new −1 on silver breaks the rule. It is P12's bare "ok" read as closing ME's 📌 reminder note (the note has a "?", so the policy lets an "ok" answer it). That is neither change and is likely run noise, but one run can't tell, so v5 is not kept and the prompt stays `loops-v4`. 1b and 2 can't be separated as prompt text without a second run. Question loops went 71 → 60 on dev. Part 2 only added points on dev.
+- **Not chased:** the C21 bug-report gap (a candidate-lexicon change that is hard to check on Meera); the policy honouring the model's "dropped" (+1 on silver, 4 other dropped calls on dev all on lines with no key loop).
+- **Final** (cache, 0 requests): dev 33.9 / 64 (dedup), Meera 51.5 / 74, silver loops found 0.62 / closed 0.35, help on my labels 0.38 (no −1s). Rules only unchanged (32.1, 40.1).

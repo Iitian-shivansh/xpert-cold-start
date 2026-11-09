@@ -32,6 +32,9 @@ class Status(unittest.TestCase):
         self.later = d.add("C1", "ME", "Let me think, will tell you later")
         self.reply = d.add("C1", "ME", "The society office can do Sunday morning")
         self.cancel = d.add("C1", "P1", "Never mind, my brother sorted it")
+        self.docs = d.add("C1", "ME", "Can you send the scanned docs?")
+        self.link = d.add("C1", "P1", "https://drive.example.com/folders/abc123")
+        self.link_me = d.add("C1", "ME", "https://drive.example.com/folders/xyz789")
         self.c = d.corpus()
 
     def status(self, src, closed, proposed="done", conf=0.9, **kw):
@@ -52,6 +55,14 @@ class Status(unittest.TestCase):
     def test_media_from_the_owner_after_a_pay_ask(self):
         self.assertEqual(self.status(self.ask, self.photo), "done")
         self.assertEqual(self.status(self.q, self.photo, title="Fix the gate"), "open")     # not a pay/send ask
+
+    def test_link_from_the_owner_after_a_send_ask(self):
+        # D18: a bare link is the file itself, like a photo; same guards as media
+        self.assertEqual(self.status(self.docs, self.link, owner="P1", typ="followup", title="Send the scanned docs"),
+                         "done")
+        self.assertEqual(self.status(self.docs, self.link_me, owner="P1", typ="followup",
+                                     title="Send the scanned docs"), "open")                     # not the owner
+        self.assertEqual(self.status(self.q, self.link, owner="P1", title="Fix the gate"), "open")  # not a pay/send ask
 
     def test_bare_ok_closes_only_a_question(self):
         self.assertEqual(self.status(self.ask, self.ok), "open")
