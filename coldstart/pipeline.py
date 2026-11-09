@@ -26,7 +26,7 @@ def build(chats, messages, seed):
     d = contacts.build_dossiers(c)
     types = contacts.type_groups(c, d)
     decisions = circles.build(c, d, types)
-    r = orgs.build(c, d, types, circles.circle_map(decisions))
+    r = orgs.build(c, d, types, circles.circle_map(decisions), {p: x.rule for p, x in decisions.items()})
     out["organisations"], out["chats"], links = orgs.to_output(r)
 
     people = {p["id"]: p for p in out["people"]}

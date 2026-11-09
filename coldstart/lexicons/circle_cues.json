@@ -10,6 +10,8 @@
     "  used as address: an address_openers word, at most one more word, then the term ('hi mamaji'). kin_need_me_surname: these only count when the person",
     "  also carries ME's surname, because 'didi', 'bhai' and 'beta' are said to cousins, friends and staff.",
     "  'uncle' / 'aunty' are left out on purpose: in India they are said to any older person.",
+    "vocab_work: broad work words; only used, with a higher bar (CIRCLE_WORK_VOCAB_MIN), for someone no other",
+    "  rule placed, just before the friend default (D20).",
     "Nothing here was taken from the dev data. Edit, then re-run: py -m coldstart.circles data/dev"
   ],
 
@@ -25,7 +27,10 @@
                   "courier", "packers", "movers", "carpenter", "plumber", "electrician", "painter",
                   "pest control", "ac service", "ca", "advocate", "lawyer",
                   "yoga", "tuition", "tuitions", "classes", "coach", "coaching", "trainer", "teacher", "tutor",
-                  "gym", "fitness", "physio", "music", "guitar", "piano", "swimming", "dance"],
+                  "gym", "fitness", "physio", "music", "guitar", "piano", "swimming", "dance",
+                  "printers", "printing", "decorators", "builders", "contractors", "constructions", "jewellers",
+                  "jewelers", "florist", "florists", "bakers", "bakery", "opticals", "opticians", "photographers",
+                  "photography", "labs", "pathology", "laundry", "dry cleaners", "transporters", "tent house"],
 
   "vocab_vendor_strong": ["quotation", "quote", "estimate", "rate list", "rates", "advance", "fees", "fee",
                           "measurement", "measurements", "drawing", "drawings", "sample", "samples", "proforma",
@@ -51,7 +56,13 @@
   "vocab_staff": ["gaadi", "gadi", "chabi", "chaabi", "chutti", "chhutti", "salary", "advance", "petrol",
                   "diesel", "parking", "madam", "memsaab", "memsahab", "sahab", "saab", "khana", "sabzi",
                   "safai", "kapde", "bartan", "jhadu", "pocha", "tiffin", "aaj nahi aaunga", "aaj nahi aayegi",
-                  "late aaunga", "der se", "bazaar", "dhobi", "press"],
+                  "late aaunga", "der se", "bazaar", "dhobi", "press",
+                  "cylinder", "gas cylinder", "kya banana", "kya banau", "kya banaun", "kya banega", "ration",
+                  "atta", "bijli"],
+
+  "vocab_work": ["project", "projects", "startup", "start-up", "client", "clients", "pitch", "deck",
+                 "presentation", "deadline", "deliverable", "product", "launch", "revenue", "funding", "investor",
+                 "investors", "hiring", "interview", "resume", "linkedin", "proposal", "roadmap", "quarter"],
 
   "vocab_childcare": ["school", "pickup", "pick up", "drop", "school bus", "tuition", "baby", "bachcha",
                       "bachche", "bacche", "homework", "playschool", "daycare"],

@@ -119,6 +119,12 @@ class Staff(unittest.TestCase):
         out, _ = decide([dm("D1", "A1", "Rampal")], m.rows)
         self.assertEqual(out["A1"].circle, "staff")
 
+    def test_kitchen_and_gas_words(self):
+        # D20: asking what to cook and saying the cylinder is running out is household staff talk
+        m = Msgs().add("D1", "A1", "aaj dinner mein kya banana hai").add("D1", "A1", "naya cylinder book kar dena")
+        out, _ = decide([dm("D1", "A1", "Kamla")], m.rows)
+        self.assertEqual((out["A1"].circle, out["A1"].rule), ("staff", "staff"))
+
     def test_looks_after_known_child(self):
         chats = [dm("D1", "A1", "Baldev Driver"), dm("D2", "K1", "Ishu Zarkle")]
         m = Msgs().add("D2", "ME", "hi beta").add("D1", "A1", "school pickup done")
@@ -135,6 +141,11 @@ class Staff(unittest.TestCase):
 class Vendor(unittest.TestCase):
     def test_business_word_in_name(self):
         out, _ = decide([dm("D1", "A1", "Gopal Trading Company"), dm("D2", "A2", "Neha Yoga")])
+        self.assertEqual(out["A1"].circle, "vendor")
+        self.assertEqual(out["A2"].circle, "vendor")
+
+    def test_trade_word_in_name(self):
+        out, _ = decide([dm("D1", "A1", "Bose Printers"), dm("D2", "A2", "Lily Florists")])
         self.assertEqual(out["A1"].circle, "vendor")
         self.assertEqual(out["A2"].circle, "vendor")
 
@@ -228,6 +239,37 @@ class Family(unittest.TestCase):
         self.assertEqual((out["A2"].circle, out["A2"].rule), ("friend", "default"))
 
 
+class WorkWords(unittest.TestCase):
+    """D20: broad work talk in the 1:1 places someone nothing else placed, just before the friend default."""
+    def test_three_work_words_make_a_colleague(self):
+        m = Msgs().add("D1", "A1", "how is the start-up going").add("D1", "ME", "new project, saw your linkedin")
+        out, _ = decide([dm("D1", "A1", "Varun")], m.rows)
+        self.assertEqual((out["A1"].circle, out["A1"].rule), ("colleague", "work_vocab"))
+
+    def test_two_are_not_enough(self):
+        m = Msgs().add("D1", "A1", "how is the project").add("D1", "ME", "saw your linkedin")
+        out, _ = decide([dm("D1", "A1", "Varun")], m.rows)
+        self.assertEqual(out["A1"].circle, "friend")
+
+    def test_friends_group_and_family_win(self):
+        m = Msgs().add("D1", "A1", "how is the start-up going").add("D1", "ME", "new project, saw your linkedin")
+        m.add("D2", "A2", "how is the start-up going").add("D2", "ME", "new project, saw your linkedin")
+        chats = [dm("D1", "A1", "Varun"), chat("G1", ["A1", "A3"], "College Gang"), dm("D2", "A2", "Pria Zarkle")]
+        out, _ = decide(chats, m.add("D3", "ME", "hi").rows)
+        self.assertEqual(out["A1"].rule, "friend")          # a friends group comes first
+        self.assertEqual(out["A2"].circle, "relative")      # ME's surname: never by work words
+
+    def test_switch_off(self):
+        m = Msgs().add("D1", "A1", "how is the start-up going").add("D1", "ME", "new project, saw your linkedin")
+        old = config.CIRCLE_WORK_VOCAB_MIN
+        try:
+            config.CIRCLE_WORK_VOCAB_MIN = None
+            out, _ = decide([dm("D1", "A1", "Varun")], m.rows)
+        finally:
+            config.CIRCLE_WORK_VOCAB_MIN = old
+        self.assertEqual(out["A1"].circle, "friend")
+
+
 class FriendAndPropagation(unittest.TestCase):
     def test_friends_group(self):
         out, _ = decide([chat("G1", ["A1", "A2"], "College Gang")])
@@ -282,7 +324,9 @@ class Safety(unittest.TestCase):
 
 class Pipeline(unittest.TestCase):
     def test_output_valid_and_links_need_a_direct_tie(self):
-        chats = [chat("G1", ["A1", "A2", "A3"], "QMP Operations"), dm("D1", "A1", "Neel")]
+        # bigger than ORG_LINK_SMALL_GROUP_MAX, so the small-group exception (D19) does not apply
+        big = ["A%d" % i for i in range(1, 11)]
+        chats = [chat("G1", big, "QMP Operations"), dm("D1", "A1", "Neel")]
         m = Msgs().add("G1", "A1", "standup at 10").add("G1", "A2", "ok").add("D1", "A1", "joining")
         out = pipeline.build(chats, m.rows, SEED)
         self.assertEqual(check.validate(out, chats, m.rows), [])
@@ -290,6 +334,23 @@ class Pipeline(unittest.TestCase):
         self.assertEqual(people["A2"]["circle"], "colleague")
         self.assertIn("links", people["A1"])                # has a 1:1 chat with ME
         self.assertNotIn("links", people["A2"])             # in the group, never spoke with ME
+
+    def test_small_group_links_own_evidence_only(self):
+        # D19: in a small org group everyone deals with ME; a circle borrowed from the group is not evidence
+        chats = [chat("G1", ["A1", "A2"], "QMP Operations"), chat("G2", ["S1", "S2"], "Groceries 4B"),
+                 dm("D1", "S1", "Gopal driver")]
+        out = pipeline.build(chats, Msgs().add("G2", "S2", "ok").rows, SEED)
+        people = {p["id"]: p for p in out["people"]}
+        self.assertIn("links", people["A2"])                # colleague by the internal group: own evidence
+        self.assertEqual(people["S2"]["circle"], "staff")   # staff only by propagation from G2 ...
+        self.assertNotIn("links", people["S2"])             # ... so no link
+        old = config.ORG_LINK_SMALL_GROUP_MAX
+        try:
+            config.ORG_LINK_SMALL_GROUP_MAX = None
+            out = pipeline.build(chats, [], SEED)
+        finally:
+            config.ORG_LINK_SMALL_GROUP_MAX = old
+        self.assertNotIn("links", {p["id"]: p for p in out["people"]}["A2"])
 
     def test_link_rule_can_be_switched_off(self):
         chats = [chat("G1", ["A1", "A2"], "QMP Operations")]

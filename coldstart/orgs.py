@@ -14,6 +14,7 @@ Organisations
   companies  '<Name> operations' groups whose <Name> is not ours or a client brand (company_words)
   places     Home always. Office / Holiday home / Society / School only with evidence (a group name, or
              a staff member's own name), and dropped if nothing ends up tied or linked to them.
+             A family group whose whole name is a home word ('Apna Ghar') -> Home (D19).
 
 Chat ties
   1:1        the other person, always
@@ -25,7 +26,8 @@ Chat ties
              everything else -> its most active non-ME member, so it never pollutes an org
 
 Links (plan 4.2 step 6): runs only for colleague / partner, supports only for staff. Clients,
-vendors and plain group members get none.
+vendors and plain group members get none. Only people with a direct tie to ME (D4), or in a small
+group tied to an org (D19), are linked.
 
 Debug print:  py -m coldstart.orgs data/dev [--groups]
 """
@@ -86,9 +88,10 @@ def _members(ch):
 
 
 class _Builder:
-    def __init__(self, c, d, types, circles):
+    def __init__(self, c, d, types, circles, rules=None):
         self.c, self.d, self.types = c, d, types
         self.circles = circles or {}
+        self.rules = rules or {}               # person id -> the circle rule that decided it (D19)
         self.lex = lexicon.load("org_names")
         self.places_lex = self.lex.get("places", {})
         self.orgs, self.ids = [], set()
@@ -127,6 +130,11 @@ class _Builder:
             if hits:
                 return ptype, hits[0]
         return None
+
+    def home_named(self, folded):
+        """'Apna Ghar 🏡' -> True: the whole name, emoji and punctuation removed, is a home word."""
+        words = " ".join(_TOKEN.findall(folded))
+        return bool(words) and words in {text.fold(w) for w in self.places_lex.get("residence", {}).get("whole_names", [])}
 
     def alias_org(self, folded):
         """The seeded org named in a folded group name. A client name decides by its org segment."""
@@ -176,6 +184,9 @@ class _Builder:
             t = self.types[cid].type
             folded = text.fold(ch.name_clean)
             if t in NEVER_ORG_TYPES:
+                if t == "family" and config.ORG_HOME_NAMED_FAMILY_GROUPS and self.home_named(folded):
+                    self.tie_org(cid, self.get_place("residence", "group named for the home"),
+                                 "family group whose whole name is a home word")
                 continue
             org, why = self.alias_org(folded) if t in ALIAS_TIE_TYPES else (None, "")
             if org:
@@ -348,7 +359,8 @@ class _Builder:
             if pid not in self.d:
                 continue
             p = self.d[pid]
-            if config.ORG_LINK_NEEDS_DIRECT_TIE and pid not in seeded and not (p.dm_chat or p.to_me or p.from_me):
+            if (config.ORG_LINK_NEEDS_DIRECT_TIE and pid not in seeded and not (p.dm_chat or p.to_me or p.from_me)
+                    and not self._in_small_org_group(pid)):
                 continue      # a group member ME never exchanged a word with: linking them only dilutes the org
             if circle in config.ORG_RUNS_CIRCLES:
                 found = [(self.by_alias_org[n], "own name carries %r's alias" % n) for n in self._name_aliases(pid)]
@@ -364,6 +376,13 @@ class _Builder:
             elif circle in config.ORG_SUPPORTS_CIRCLES:
                 o, why = self._staff_place(pid)
                 self.links[pid].append((o.id, "supports", "%s; %s" % (circle, why)))
+
+    def _in_small_org_group(self, pid):
+        """In a group of at most ORG_LINK_SMALL_GROUP_MAX participants that is tied to an org (D19)."""
+        n_max = config.ORG_LINK_SMALL_GROUP_MAX
+        if n_max is None or self.rules.get(pid) in ("propagation", "default"):
+            return False          # a circle borrowed from the group itself is no evidence of dealing with ME
+        return any(n <= n_max and self.ties.get(cid, ("",))[0] == "organisation" for cid, n in self.d[pid].groups)
 
     @staticmethod
     def _dedupe(found):
@@ -401,8 +420,9 @@ class _Builder:
         self.orgs = keep
 
 
-def build(c, d, types, circles=None):
-    b = _Builder(c, d, types, circles)
+def build(c, d, types, circles=None, rules=None):
+    """rules: {person id: circle rule name}, so the small-group link exception can skip borrowed circles."""
+    b = _Builder(c, d, types, circles, rules)
     b.seeded()
     for ptype, spec in b.places_lex.items():
         if spec.get("always"):

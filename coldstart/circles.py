@@ -11,7 +11,7 @@ Debug print:
 Rules run in priority order and the first that fires decides:
 
     seed > spouse (exactly one) > staff > vendor > client > colleague / partner > family > friend
-         > propagation through typed groups > default (friend)
+         > propagation through typed groups > work words in the 1:1 (D20) > default (friend)
 
 Guards, not re-ordering: a rule that reads *group membership* or *chat vocabulary* as work evidence
 does not fire for someone with family evidence (ME's surname, or a kin term in their name or in ME's
@@ -285,6 +285,17 @@ def r_friend(pf):
     return None
 
 
+def r_work_vocab(pf):
+    """Last before the friend default (D20): broad work talk in the 1:1 chat with ME, no family evidence."""
+    n = config.CIRCLE_WORK_VOCAB_MIN
+    if n is None or pf.family_evidence:
+        return None
+    words = _vocab("vocab_work", pf.both)
+    if len(set(words)) >= n:
+        return "colleague", 0.4, "work words in the 1:1 chat %s, nothing else placed them" % _q(words[:5])
+    return None
+
+
 def r_propagation(pf):
     votes, why = Counter(), {}
     for cid, t, n in pf.groups:
@@ -347,7 +358,7 @@ def build(c, d, types, meta=None):
             v = r_family(pf, d, family_surnames)
             if v:
                 verdicts.append(("family", v))
-            for name, fn in (("friend", r_friend), ("propagation", r_propagation)):
+            for name, fn in (("friend", r_friend), ("propagation", r_propagation), ("work_vocab", r_work_vocab)):
                 v = fn(pf)
                 if v:
                     verdicts.append((name, v))

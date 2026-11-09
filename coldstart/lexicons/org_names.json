@@ -18,7 +18,9 @@
     "  (Home). The others are created only when a group name or a staff member's own name matches, and are",
     "  dropped again if nothing ends up tied or linked to them.",
     "  group_types: group types always tied to it. group_cues / group_patterns: matched on group names,",
-    "  never on family or friends groups. person_cues: matched on a staff member's own names."
+    "  never on family or friends groups. person_cues: matched on a staff member's own names.",
+    "  whole_names (residence only): a family group whose entire name, emoji and punctuation removed, is one of",
+    "  these is about the house itself ('Apna Ghar 🏡') and is tied to Home (config.ORG_HOME_NAMED_FAMILY_GROUPS)."
   ],
   "separators": "\\s*(?::|<>|<->|<=>|\\|\\||\\||\\s[x×]\\s|×|\\s[-–—]\\s|\\s/\\s|\\s\\+\\s)\\s*",
   "service_words": ["ad targeting", "ads", "ad", "advertising", "marketing", "smm", "seo", "sem", "social media",
@@ -35,7 +37,9 @@
   "places": {
     "residence": {"name": "Home", "side": "home", "role": "owner", "always": true,
                   "group_types": ["home_ops"], "group_cues": [], "group_patterns": [],
-                  "person_cues": ["home", "ghar"]},
+                  "person_cues": ["home", "ghar"],
+                  "whole_names": ["ghar", "home", "house", "our home", "my home", "sweet home", "home sweet home",
+                                  "apna ghar", "hamara ghar", "mera ghar"]},
     "workspace": {"name": "Office", "side": "work", "role": "owner",
                   "group_types": [], "group_cues": ["office", "co-work", "cowork", "coworking", "workspace"],
                   "group_patterns": [], "person_cues": ["office"]},

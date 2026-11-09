@@ -70,6 +70,8 @@ CIRCLE_SPOUSE_LEAD = 1.5        # ... and this many times the runner-up's volume
 CIRCLE_SPOUSE_MIN_FAMILY = 1    # ... and at least this many family signals (ME's surname, a shared
                                 # family or home_ops group, 2+ endearment / household words)
 CIRCLE_VOCAB_MIN = 2            # distinct vocab cues needed for client / partner / colleague / staff by content
+CIRCLE_WORK_VOCAB_MIN = 3       # broad work words (vocab_work) for 'colleague' when nothing else placed them (D20);
+                                # None turns the rule off
 CIRCLE_VENDOR_STRONG_MIN = 1    # vendor by content: at least this many strong cues (quotation, fees) ...
 CIRCLE_VENDOR_ALL_MIN = 2       # ... and this many cues in total (strong + weak)
 CIRCLE_KIN_ADDRESS_SHARE = 0.05  # a kin term ME uses as address ("hi mamaji") counts when it is in at least
@@ -86,6 +88,13 @@ CIRCLE_PROP_VOTES = {"family": "relative", "friends": "friend", "home_ops": "sta
 # quote / @mention) or a seeded circle. Everyone in an internal group is a colleague, but linking the
 # ones ME never talks to only dilutes the org (dev: orgs 0.420 -> 0.465 with this on).
 ORG_LINK_NEEDS_DIRECT_TIE = True
+# ... except members of a small group tied to an org (at most this many participants, ME included): in a
+# 3-5 person team or household group everyone deals with ME, even with no 1:1 chat or @mention (D19).
+# None turns the exception off.
+ORG_LINK_SMALL_GROUP_MAX = 8
+# A family group whose whole name is a home word ('Ghar', 'Home', 'Our home'; emoji ignored) is tied to
+# Home, not to its most active member (D19). Only the whole name: 'Home renovation plans' stays.
+ORG_HOME_NAMED_FAMILY_GROUPS = True
 # "Shares a surname with a seeded relative (or the spouse) -> relative" only fires when at most this
 # many contacts carry that surname (the relative included); common surnames are shared by strangers.
 CIRCLE_RARE_SURNAME_MAX = 3

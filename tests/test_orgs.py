@@ -138,6 +138,14 @@ class Places(unittest.TestCase):
         r = run([chat("G1", ["A1", "A2"], "Sunday brunch")])
         self.assertEqual([o.type for o in r.orgs if o.source == "place"], ["residence"])
 
+    def test_home_named_family_group_goes_home(self):
+        # D19: the whole name is a home word -> Home; a longer name with 'home' in it stays with a person
+        seed = {"organisations": [], "circles": {"A1": "spouse", "A2": "child"}}
+        r = run([chat("G1", ["A1", "A2", "A3"], "Apna Ghar 🏡"),
+                 chat("G2", ["A1", "A2", "A3"], "Home renovation plans")], seed=seed)
+        self.assertEqual(tie(r, "G1"), "Home")
+        self.assertEqual(r.ties["G2"][0], "person")
+
     def test_society_group(self):
         r = run([chat("G1", ["A%d" % i for i in range(5)], "Lotus Towers RWA")])
         self.assertEqual(r.org(r.ties["G1"][1]).type, "society")

@@ -130,7 +130,8 @@ def _v_org_names(path, d):
             _fail(path, key, "unknown place type (allowed: %s)" % ", ".join(x for x in ORG_TYPES if x != "company"))
         if not isinstance(spec, dict):
             _fail(path, key, "must be an object")
-        allowed = ("name", "side", "role", "always", "group_types", "group_cues", "group_patterns", "person_cues")
+        allowed = ("name", "side", "role", "always", "group_types", "group_cues", "group_patterns", "person_cues",
+                   "whole_names")
         for k in spec:
             if k not in allowed:
                 _fail(path, key + "." + k, "unknown key (allowed: %s)" % ", ".join(allowed))
@@ -148,6 +149,7 @@ def _v_org_names(path, d):
                 _fail(path, key + ".group_types", "unknown group type %r" % gt)
         _str_list(path, key + ".group_cues", spec.get("group_cues", []))
         _str_list(path, key + ".person_cues", spec.get("person_cues", []))
+        _str_list(path, key + ".whole_names", spec.get("whole_names", []))
         _regexes(path, key + ".group_patterns", spec.get("group_patterns", []))
 
 
@@ -155,7 +157,7 @@ CIRCLES = ("spouse", "child", "parent", "in-law", "sibling", "relative", "friend
            "vendor", "partner", "staff")
 _CIRCLE_LISTS = ("name_staff", "name_staff_suffix", "name_vendor", "vocab_vendor_strong", "vocab_vendor_weak",
                  "vocab_client", "vocab_partner", "vocab_colleague", "vocab_staff", "vocab_childcare",
-                 "vocab_spouse", "address_openers")
+                 "vocab_spouse", "address_openers", "vocab_work")
 
 
 def _v_circle_cues(path, d):
