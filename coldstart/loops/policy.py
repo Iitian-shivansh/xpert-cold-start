@@ -19,6 +19,8 @@ wrong), so the thresholds are a floor, and what decides is whether the closing m
            reply. Vetoed by "not yet" / "later" cues, and by a bare ok / thumbs-up when the source asked no
            question ("call me back" -> "ok" accepts the task, it doesn't close it).
   dropped  the closing message has a cancel cue ("never mind", "rehne do", "lagbe na").
+  proof    still open after that, a pay/send ask, and the owner sends a photo / document / bare link in that chat
+           within STATUS_PROOF_WINDOW_H hours: done, closed by that line, whatever the model said (D21).
 Cue lists: coldstart/lexicons/loop_status.json.
 """
 import re
@@ -59,6 +61,27 @@ def _is_link_only(m):
 
 def _by_owner(m, owner):
     return m.is_me if owner == "ME" else m.sender_id == owner
+
+
+def _proof_closer(c, x, src):
+    """D21: the first photo / document / bare link the loop's owner sends in the source's chat after a pay/send
+    ask, within STATUS_PROOF_WINDOW_H hours: the thing asked for, so the loop is done. None otherwise."""
+    hours = config.STATUS_PROOF_WINDOW_H
+    if hours is None or not has("pay_send", _loop_text(c, x)):
+        return None
+    ms = c.by_chat.get(src.chat_id, [])
+    after = False
+    for m in ms:
+        if m.id == src.id:
+            after = True
+            continue
+        if not after:
+            continue
+        if m.ts - src.ts > hours * 3600:
+            break
+        if _by_owner(m, x["owner"]) and (_is_media(m) or _is_link_only(m)):
+            return m
+    return None
 
 
 def _is_question(m):
@@ -122,6 +145,12 @@ def decide(c, x, end_ts):
             status, rule = "done", "substantive reply, no veto"
         if status != "open":
             why.append("%s: %s" % (status, rule))
+    if status == "open":
+        proof = _proof_closer(c, x, src)
+        if proof is not None:
+            status, closer_id = "done", proof.id
+            why.append("done: the owner sent a photo / document / link within %sh of a pay/send ask (D21)"
+                       % config.STATUS_PROOF_WINDOW_H)
 
     # ---- help: a decision table, leave by default (plan 4.5 g; D16) -----------------------------------
     # Each row has an id. A row may put out assist / remind only when config.HELP_ACT_ROWS lists it; any other

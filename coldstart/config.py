@@ -180,6 +180,9 @@ LOOP_FALLBACK_BAD_SHARE = 0.5      # a reply is garbage when more than this shar
 LOOP_STATUS_POLICY = True          # off: the model's status and help go out as they are
 STATUS_DONE_MIN_P = 2 / 3
 STATUS_DROP_MIN_P = 2 / 3
+# D21: a pay/send loop still open after the checks above is done when its owner sends a photo, document or
+# bare link in that chat within this many hours of the source (the first such line closes it). None = off.
+STATUS_PROOF_WINDOW_H = None
 STATUS_DONE_NEEDS_CUE = False      # True: done needs a closure cue or media (plan 4.5 f as first written). False: any
                                    # substantive closing reply counts unless a veto cue says otherwise (D10: the
                                    # model's no-cue dones are mostly real closures: a reply naming who will do it)

@@ -333,3 +333,19 @@
 - **Generality checks:** across all 282 dev people (labelled or not) exactly one changes circle (P201, right). On Meera, P02 and P07 change, both right. Left out of the list: the two words that came only from reading P201's chat, and "office", which correctly-placed dev friends use. Permutation identical. The cue file's "nothing taken from the dev data" still holds for the words, but **P201 sits exactly at the threshold of 3**, so the dev +1 is optimistic. **Meera is now in-sample for circles:** her 2 fixes were chosen after reading her misses, so her 0.86 is not a test of them; only her loops numbers stay a fair test (see D19).
 - **Effect** (rules only, 0 requests): dev circles 0.780 → 0.805 (32 → 33 / 41); Meera circles 0.57 → 0.86, orgs → 1.00; Meera total rules only 40.1 → 51.5 / 74; dev 32.3 → 32.6 / 64.
 - **LLM confirmation (measured, 2 requests).** Loop chunk headers carry each speaker's circle, so the changed circles change 1 of 8 dev chunks and Meera's one chunk; only those were sent (Super-VL `:free`), everything else came from cache. Dev **34.3 / 64** dedup (was 33.9): rule parts +0.4; loops 262 → 258, matched 42 → 39, found 0.26 → 0.24, closed 0.37 → 0.38, which is the one fresh reply and within run noise (±4 matched, D14). Help on my labels 0.38 → 0.42 (0 −1s). Silver loops found 0.62 → 0.57, closed 0.35 (0 −1s): my silver chats are in the re-sent chunk, so this is the same fresh-reply noise, not the circle change. Meera **62.9 / 74** (was 51.5): loops 0.86 / 0.90 unchanged, the gain is all circles / orgs / chats, which are in-sample.
+
+## D21 (log 20): a deterministic proof-closure rule, measured and not kept
+
+- **Rule tried** (`coldstart/loops/policy.py`, `_proof_closer`; switch `STATUS_PROOF_WINDOW_H`): after the existing status checks, a loop that is still open, whose title or source asks to pay or send something (`pay_send` cues), is done when the loop's owner sends a photo, document or bare link in the same chat within 48 h of the source; the first such line becomes `closed_by`. It only touches LLM loops: the rules-only fallback never goes through the policy and stays always open (D15).
+- **My condition, set before measuring:** keep it only if there are no new −1s on any set.
+- **Measured from cache** (0 requests; Super-VL `:free` replies from the D20 confirmation run):
+
+  | set | found | closed | −1s |
+  |---|---|---|---|
+  | my silver loops | 0.57 → 0.57 | 0.35 → 0.35 (9 → 10 right) | 0 → **1** |
+  | Meera | 0.86 → 0.86 | 0.90 → 0.90 (fires on nothing) | 0 → 0 |
+  | dev (dedup) | 0.24 → 0.24 | 0.38 → 0.38 (done→done 11 → 13) | open→done 2 → **3** |
+
+  Help on my labels 0.42 → 0.38 (a loop I labelled leave now goes out done, with no help). Totals unchanged (dev 34.3 / 64, Meera 62.9 / 74).
+- **Why it fails:** 16 dev loops flip to done, 12 of them unlabelled. Both new −1s come from a proof that belongs to a *different* ask: one payment screenshot (M03929) closes four loops at once, including M03730, which I labelled open; and a link sent 27 h later closes M01945, which the dev key has open. The rule can't tell which ask a proof answers. A one-proof-one-loop version (each proof closes only the nearest earlier ask) would be the next thing to try, but it would be a second change, after the freeze.
+- **Decision: not kept.** Code and tests stay, shipped off (`STATUS_PROOF_WINDOW_H = None`), like the other measured-not-kept switches. The final state is the D20 confirmation run: dev 34.3 / 64, Meera 62.9 / 74, help 0.42 on my labels.

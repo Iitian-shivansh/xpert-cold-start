@@ -88,6 +88,47 @@ class Status(unittest.TestCase):
         self.assertEqual((out[0]["status"], out[0]["help"]), ("done", "assist"))
 
 
+class ProofClosure(unittest.TestCase):
+    """D21 (measured, shipped off): the owner's photo / document / link within the window closes a pay/send ask."""
+    def setUp(self):
+        d = Data()
+        d.chat("C1", ["P1"], group=False)
+        self.ask = d.add("C1", "P1", "Pls pay the plumber 1200")
+        self.theirs = d.add("C1", "P1", "[photo]", gap=600)                  # not the owner (ME)
+        self.photo = d.add("C1", "ME", "[photo]", gap=3600)                  # ME's proof, ~1 h after the ask
+        self.q = d.add("C1", "P1", "Did the courier come?", gap=600)
+        self.late_ask = d.add("C1", "P1", "Also pls send the gate bill", gap=600)
+        self.late = d.add("C1", "ME", "[photo]", gap=49 * 3600)              # outside 48 h
+        self.c = d.corpus()
+
+    def open_loop(self, src, **kw):
+        return decide(self.c, loop(self.c, src, status="open", closed=None, **kw))
+
+    def test_owner_proof_within_the_window_closes(self):
+        with Override(STATUS_PROOF_WINDOW_H=48):
+            x = self.open_loop(self.ask)
+        self.assertEqual((x["status"], x["closed_by"]), ("done", self.photo))   # the first line by the owner
+        self.assertIsNone(x["help"])
+
+    def test_not_a_pay_send_ask_or_outside_the_window_stays_open(self):
+        with Override(STATUS_PROOF_WINDOW_H=48):
+            self.assertEqual(self.open_loop(self.q, title="Fix the gate", typ="question")["status"], "open")
+            self.assertEqual(self.open_loop(self.late_ask, title="Send the gate bill")["status"], "open")
+
+    def test_someone_elses_photo_does_not_close(self):
+        d = Data()
+        d.chat("C2", ["P2"], group=False)
+        ask = d.add("C2", "ME", "pls send the invoice")
+        d.add("C2", "ME", "[photo]", gap=600)                                # ME's photo, but P2 owes the invoice
+        c = d.corpus()
+        with Override(STATUS_PROOF_WINDOW_H=48):
+            x = decide(c, loop(c, ask, owner="P2", title="Send the invoice", typ="followup"))
+        self.assertEqual(x["status"], "open")
+
+    def test_shipped_off(self):
+        self.assertEqual(self.open_loop(self.ask)["status"], "open")
+
+
 ALL_ROWS = {"waits_overdue", "talk_dated", "assist_cue", "me_dated", "model"}
 
 
