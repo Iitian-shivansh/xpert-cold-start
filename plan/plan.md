@@ -63,7 +63,7 @@
 
 ### 1.3 Dev labels are noisy, so don't overfit
 
-- The dev key comes from "our current system", while the hidden key is **labelled by hand**. Dev quirks such as one message spawning 7 loops, owners left null, or "wish X happy birthday" loops may **not** be in the hidden key.
+- The dev loops come from "our current system" ("good, not perfect"), while the hidden set is **labelled by hand** (both from the organisers' `data/README.md`; it says nothing about how the Meera example was made). Dev quirks such as one message spawning 7 loops, owners left null, or "wish X happy birthday" loops may **not** be in the hidden key.
 - For internal scoring, keep **two views**: the raw dev key, and a **deduped** copy (unique source sets) for true precision and recall.
 - Build small **silver labels** by hand for what dev doesn't label: goals (~8–10) and help actions for the ~25 open loops. Use the example's `why` style. Keep them in `data/` (gitignored).
 
@@ -221,14 +221,14 @@ Skip forwards, greetings, bare-emoji messages and bare media, and **groups where
 
 **d) LLM extraction (temperature 0, JSON output; `seed` sent but not relied on).** The prompt holds the challenge's own definitions (commitment/followup/deadline/question; done/dropped; assist/remind/leave and their "asks before anything leaves the phone" rule), **few-shot examples taken only from the public Meera example** and never from dev data, and strict output rules: `source_msg` must be a listed id; prefer the message where the ask or commitment is made; `closed_by` must be a later id; give a confidence of 0–1 for the status and the help action; one loop per real-world task.
 
-*Birthday/anniversary wishes (S6 note):* they stay **candidates** (`LOOP_OCCASIONS`), but loops for them are **not output by default**. Output goes behind a separate flag, off by default. The dev key's "wish X" loops come from the organisers' automated system, the hand-labelled public example has none, and the hidden key is hand-labelled.
+*Birthday/anniversary wishes (S6 note):* they stay **candidates** (`LOOP_OCCASIONS`), but loops for them are **not output by default**. Output goes behind a separate flag, off by default. The dev key's "wish X" loops come from the organisers' current system, the public example has none, and the hidden set is labelled by hand (`data/README.md`).
 Output per loop: `{source_msg, type, owner, title, due_text, status, closed_by, status_conf, help_action, help_conf, next_step, needs_yes}`.
 
 **e) Deterministic verification.**
 - Ids exist, in the right chat, and `closed_by` is after `source_msg`. Owner ∈ {ME, a chat participant}. Due: parse `due_text` with `timeparse` relative to the source timestamp in IST, and don't trust LLM-computed dates.
 - **Dedupe:** same `source_msg`; or same chat, same owner, token-overlap of titles ≥ 0.6, within 48 h → keep the earliest well-formed one. Merge loops whose source sets overlap.
 - **Source choice:** for a request followed by ME's acceptance, pick the **request** when someone else asked and the **commitment** when ME volunteered. Check against dev which choice matches more often.
-  *(S9 result, D9: the request variant matches the dev key more often, 31 asks vs 8 replies, 6 to 2 on strict ask/accept pairs; built in `coldstart/loops/verify.py` with group-owner and dedupe rules, each measured on cached replies with `eval/loops_lab.py` and checked against the hand-labelled example.)*
+  *(S9 result, D9: the request variant matches the dev key more often, 31 asks vs 8 replies, 6 to 2 on strict ask/accept pairs; built in `coldstart/loops/verify.py` with group-owner and dedupe rules, each measured on cached replies with `eval/loops_lab.py` and checked against the public example.)*
 
 **f) Status policy (asymmetric).**
 - `done` only if `closed_by` exists **and** (it contains a closure cue — done, paid, sent, booked, ordered, received, ho gaya, kar diya, bhej diya, hoye geche — or it's a MEDIA reply from the owner after a pay/send request) **and** `status_conf ≥ τ_done`. Tune τ on dev; the start point follows from p > 2/3.
