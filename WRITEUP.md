@@ -4,11 +4,10 @@ Model: **`nvidia/nemotron-3.5-super-vl`** (OpenRouter, paid id, reasoning off). 
 key; "Meera" is the public example and its key. Details: `ai-logs/SCORES.md`, `ai-logs/DECISIONS.md`.
 
 **Which key to trust.** The organisers' data README says dev's open loops come from "our current system"
-("good, not perfect") and that the hidden set is labelled by hand. It doesn't say how the example was made.
-What we observed: the example key gives a closing message for every done loop and has no loops for wishes
-or chit-chat; dev's key has no closing message on any of its 49 done loops and counts birthday wishes as
-loops. So we treated the example as the closer guide to the hidden key, and used dev mostly to see the
-kinds of error. I also labelled 26 dev loops, 24 help actions and 6 goals myself ("my labels" below).
+("good, not perfect") and that the hidden set is labelled by hand; it doesn't say how the example was made.
+The example key gives a closing message for every done loop and has no wish or chit-chat loops; dev's has
+none on its 49 done loops and counts birthday wishes. So the example is our closer guide to the hidden key,
+and dev shows the kinds of error. "My labels" are 26 dev loops, 24 help actions and 6 goals I labelled.
 
 ## What I focused on, and why
 
@@ -23,11 +22,9 @@ the policy from `check.py` first:
 Rules do the structure; the LLM only extracts loops and goals from lines the rules picked, and every answer
 is checked (ids must be lines it was shown, owners must be in the chat, dates are parsed by our code). Chats
 and goals were left at a solid baseline on purpose (dev 0.91 and 0.60) so the time went into loops.
-Circles and orgs got one late pass with general rules only: work words in a 1:1 chat place a colleague,
-kitchen and trade words place staff and vendors, a family group named just "home" goes to Home, and
-members of a small org group count as dealing with ME. Fixes that only fit dev were skipped (an org whose
-name never appears in the data, a vacation home whose only member sends photos). The permutation test
-below stays identical.
+Circles and orgs got one late pass with general rules only (work words place a colleague, kitchen and
+trade words place staff and vendors, a family group named "home" goes to Home); fixes that only fit dev
+were skipped, and the permutation test stays identical.
 
 ## My approach
 
@@ -47,11 +44,11 @@ below stays identical.
    The output passes `check.validate` before it is written.
 
 **Robustness.** Cached runs are byte-identical across hash seeds and shuffled input. The hidden set renames
-everyone again, so a permuted dev copy (new person, chat and message ids, swapped names, renamed orgs) has to
-score the same. It does: rules-only scores are identical, with 0 item differences. That is our evidence
-that nothing person-specific is learned from dev. 13 injected endpoint failures all give a valid file; an
-endpoint that never answers ends at 20.7 min. A failed loop chunk puts out its action-cue candidates as
-open / leave, so all calls failing gives the rules-only result.
+everyone again, so a permuted dev copy (new ids, swapped names, renamed orgs) must score the same: rules-only
+gives 0 item differences, so nothing person-specific is learned from dev. 13 injected endpoint failures all
+give a valid file; an endpoint that never answers ends at 20.7 min. A failed loop chunk puts out its
+action-cue candidates as open / leave. The organisers rerun provider failures up to 3 times; even when every
+call fails, our code still exits 0 with the rules-only output below.
 
 | | dev /64 | dev 7-day /64 | dev loops found / closed | goals (my labels) | help (my labels) | my loops found / closed | Meera loops found / closed |
 |---|---|---|---|---|---|---|---|
@@ -59,38 +56,45 @@ open / leave, so all calls failing gives the rules-only result.
 | rules only = all calls failed | 32.6 | 33.6 | 0.18 / 0.35 | 0.55 | 0.50 | 0.47 / 0.42 | 0.55 / 0.40 |
 
 On dev the two are within noise (±4 matched loops between runs), and rules-only is ahead on the 7-day view,
-on help and on closing my labelled loops. Meera's loops are the fairer test: the loop prompt's example has
-been an invented one since `loops-v4`, and I set the rule beforehand: keep the loops LLM only if it is
-clearly ahead on Meera. It was, by ~4 points on found and ~7 on closed (10 loops, one run). Meera's
-circles, orgs and help are not evidence: rules were written after reading those misses.
+on help and on closing my labelled loops. Meera's loops are the fairer test: since `loops-v4` the loop
+prompt's example is invented, and my rule, set beforehand, was to keep the loops LLM only if clearly ahead
+there. It was, by ~4 points on found and ~7 on closed (10 loops, one run). Meera's circles, orgs and help
+are not evidence: rules were written after reading those misses.
 
-**Measured, not kept.** `loops-v5` (stricter question loops, proof closes a loop) moved within noise
-and added a −1 on my labels. A rule closing a pay/send loop when its owner later sends a photo or link
-added a −1 on dev and on my labels: one proof closed several asks.
+**Against the organisers' baseline** (dev, the key as given, /56; ours from the final run):
+
+| | circles | orgs | chats | loops found | loops closed | total /56 | $ / 1k msgs | calls | time |
+|---|---|---|---|---|---|---|---|---|---|
+| baseline | 4.7 | 1.4 | 6.0 | 2.0 | 3.4 | 17.5 | $0.038 | 110 | 15.5 min |
+| ours | 9.7 | 3.8 | 7.3 | 3.3 | 4.5 | **28.6** | **$0.0069** | 9 | ~70 s |
+
+**Measured, not kept.** `loops-v5` (stricter question loops, proof closes a loop) and closing a pay/send
+loop when its owner later sends a photo or link each added a −1 on my labels (one proof closed several asks).
 
 ## What it costs
 
-OpenRouter list price for the paid id on 8 Nov ($0.15 / M in, $0.50 / M out), with token counts from the same
-model's `:free` id. The paid id itself was never called.
+Every token is priced at the named model's paid price, and a `:free` id is priced and run as paid, so we name
+the paid id: it is what they run anyway. Prices: OpenRouter's list on 8 Nov ($0.15 / M in, $0.50 / M out);
+tokens from the same model's `:free` id (the paid id itself was never called).
 
 | | messages | requests | tokens in / out | $ per run | **$ per 1,000 msgs** |
 |---|---|---|---|---|---|
 | dev | 4,502 | 9 | 100k / 32k | $0.031 | **$0.0069** |
 | 6-week set (dev × 3, built locally) | 13,506 | 10 | ~162k / ~36k | ~$0.042 | **~$0.0031** |
 
-Loops are 93% of the dev cost, goals 7%, everything else is rules ($0). The hidden set (~17k messages)
-should cost ~$0.045. Levers: the 14-day window, a cap on chats where ME is silent (dev 10 → 8 requests),
-and candidate-centred chunks (1,919 lines on dev, not ~2,850 messages). Not `:free`: its limits are per
-account and scoring is one run, so a 429 would risk ~14 points to save ~$0.045. I developed for $0
-(`:free` ids, ~100 logged calls, a disk cache so re-scoring costs 0 requests, `--dry-run` chunk counts).
+Full cost points need ≤ 1/4 of the baseline's $0.038 / 1k (≤ $0.0095); we are under that bar at $0.0069 / 1k
+on dev and ~$0.003 / 1k at hidden size (~$0.045 a run). Loops are 93% of the cost, goals 7%, the rest is
+rules ($0). Levers: the 14-day window, a cap on chats where ME is silent (dev 10 → 8 requests), and
+candidate-centred chunks (1,919 lines on dev, not ~2,850 messages). I developed for $0 (`:free` ids, ~100
+logged calls, a disk cache so re-scoring costs 0 requests, `--dry-run` chunk counts).
 
 ## Where it's wrong
 
 Rates in brackets are measured on the final code. Meera is quoted for loops only. The **Expect** ranges are
 my estimates, not measured.
 
-- **Circles** (dev 33/41, 0.805). Dev's 8 errors: 4 people left as *friend* with almost nothing to read
-  (photos, one line, one client word), 2 people whose work talk outweighs a family label, 2 family sub-types
+- **Circles** (dev 33/41, 0.805). Dev's 8 errors: 4 people left as *friend* with almost nothing to read,
+  2 people whose work talk outweighs a family label, 2 family sub-types
   (parent / sibling / relative) with no kin term. **Expect 20–35% wrong.**
 - **Orgs** (dev 0.48). Orgs seen in few messages are missed (a company whose name never appears, a vacation
   home), and the dev key ties 7 1:1 chats to orgs where we tie the person. **Expect 0.3–0.5.**

@@ -69,15 +69,18 @@
 
 ---
 
-### 1.4 Organiser answers (FAQ, 4 and 8 Nov) that change the plan
+### 1.4 Organiser answers (FAQ, 4, 8 and 10 Nov) that change the plan
 
 | Question | Answer | What changes |
 |---|---|---|
 | Models and providers | Scoring runs through **OpenRouter**; any listed model, named by its exact id. `json_object` and `seed` support depend on the model. **They run the code once**, and many providers ignore `seed`. | Develop and test on OpenRouter. Feature-detect `json_object`. Never rely on `seed`; determinism comes from the rule layer. Put the exact model id in the write-up. |
 | `loops_scored_from` | **Midnight IST at the start of the day 14 days before the data ends.** The code never sees it; list every loop and the checker drops earlier ones. Earlier weeks are context. | Compute the cutoff exactly and extract only from it (with a 1-day margin). `window_sim` should use the same midnight-IST rule. |
 | `voice_transcript`, `quoted_id` | ~50 voice transcripts in ~17,000 messages, treated as text. **`quoted_id` is null everywhere**, dev and hidden; the brief was wrong. | Hidden size is ~17k, not 15k. Build nothing that depends on quotes; the existing quote handling is harmless but is dead code. |
-| Keys or credits for testing (8 Nov) | **No.** Candidates pay for their own testing; working cheaply is part of the challenge. Suggested: test on a small slice of dev, cache responses to disk, batch calls, use free or cheap OpenRouter models. **They score with their own key.** | Already how we work: `--loop-chats` / `--max-chunks` / `--dry-run` slices, the `.cache/llm/` replay (0 requests), ~9k-token multi-chat chunks, `:free` ids for development. Show this with numbers in the write-up. Their single shared key is why we name the paid id (D14). |
+| Keys or credits for testing (8 Nov) | **No.** Candidates pay for their own testing; working cheaply is part of the challenge. Suggested: test on a small slice of dev, cache responses to disk, batch calls, use free or cheap OpenRouter models. **They score with their own key.** | Already how we work: `--loop-chats` / `--max-chunks` / `--dry-run` slices, the `.cache/llm/` replay (0 requests), ~9k-token multi-chat chunks, `:free` ids for development. Show this with numbers in the write-up. Their single shared key was why we named the paid id (D14); since 10 Nov a `:free` id is run as paid anyway (next rows). |
 | Which AI tools count for `ai-logs/` (8 Nov) | Any tool is fine; put in whatever transcript the tool exports. **The logs are read to see how you work, not to count how much AI you used.** | Keep the logs verbatim and the README index honest about who found what; the steering decisions are what's being read. |
+| Cost scoring (10 Nov) | Every token is priced at the **paid price of the named model**; a `:free` id is priced and run as paid, so free-tier limits never apply. **Full 12 points at ≤ 1/4 of the baseline's $0.038 / 1k messages (≤ $0.0095)**, then a log scale up to 4× the baseline, and cost points are **multiplied by the share of quality points**. | D14's free-tier reason for the paid id no longer holds; we name the paid id because it is what they run anyway. We are under the full-points bar ($0.0069 / 1k on dev, ~$0.003 / 1k at hidden size), so no cost work is needed; quality points also lift the cost score. |
+| Baseline (10 Nov) | The organisers' baseline on dev (/56): circles 4.7, orgs 1.4, chats 6.0, loops found 2.0, closed 3.4, **total 17.5**; **$0.038 / 1k messages, 110 calls, 15.5 min.** | A comparison table in the write-up, our side from the final run: 28.6 / 56 on the same key, $0.0069 / 1k, 9 calls, ~70 s. |
+| Retries (10 Nov) | Runs that fail because of the provider are **rerun up to 3 times**. | Nothing to change: when every call fails our code still exits 0 with a valid rules-only output (D15). Note that such a run looks successful from outside, so the submission note asks them to rerun if the provider failed. |
 
 ---
 
