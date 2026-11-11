@@ -38,8 +38,10 @@ were skipped, and the permutation test stays identical.
 4. **Loop rules.** Id, chat and owner checks, dedupe, and no loops for ME's own quick questions. Every rule
    had to pass the Meera check as well as dev; three that won on dev failed it and are off.
 5. **Status and help.** Done needs a closing message, confidence > 2/3 and no veto ("not yet", "later").
-   Help is leave unless a table row is right on my labels *and* Meera's; only "a dated talk ME asked for →
-   remind" is on. The model's suggestion alone never gives assist.
+   Help follows the test Arjun labels with (FAQ 11 Nov): personal or the spouse's own plans → leave;
+   someone else's → leave unless ME waits and it is overdue or chased without a reply → remind; ME's dated
+   promise or decision → remind, or assist when the assistant can do the prep. ME's undated promises stay
+   leave. The model's suggestion alone never gives assist.
 6. **Goals.** Rule candidates, chat × area clusters, one LLM request, evidence ids checked, at most 6.
    The output passes `check.validate` before it is written.
 
@@ -52,7 +54,7 @@ call fails, our code still exits 0 with the rules-only output below.
 
 | | dev /64 | dev 7-day /64 | dev loops found / closed | goals (my labels) | help (my labels) | my loops found / closed | Meera loops found / closed |
 |---|---|---|---|---|---|---|---|
-| LLM | **34.3** | 33.1 | 0.24 / 0.38 | 0.60 | 0.42 | **0.57** / 0.35 | **0.86 / 0.90** |
+| LLM | **34.3** | 33.1 | 0.24 / 0.38 | 0.60 | 0.29 | **0.57** / 0.35 | **0.86 / 0.90** |
 | rules only = all calls failed | 32.6 | 33.6 | 0.18 / 0.35 | 0.55 | 0.50 | 0.47 / 0.42 | 0.55 / 0.40 |
 
 On dev the two are within noise (±4 matched loops between runs), and rules-only is ahead on the 7-day view,
@@ -106,7 +108,9 @@ my estimates, not measured.
 - **Loops closed.** Done is under-called on purpose. Dev: 11 of 22 done loops left open (0 points), 2 of 17
   open loops called done (−1 each). Meera 9/9. **Expect ~40% of done loops left open, 10–20% of open loops
   closed wrongly.**
-- **Help** (0.42 on my labels). Leave-biased: it catches 1 of 12 assist / remind (0 of 9 assists) with no
-  wrong ones. **Expect to miss 80–100% of assists and most reminds,** with almost no −1s.
+- **Help** (0.29 on my labels; Meera 1.00, the guard, not a test). The rules act on 43 of dev's 180 open
+  loops. On my labels, made before the FAQ test, it gets 2 of 12 assist / remind and 2 −1s, both assists on
+  tasks I'd leave. ME's undated promises stay leave (0 right / 6 −1s there if reminded). **Expect most
+  assists and undated reminds missed, dated reminds mostly right, and 1–2 wrong assists per 10 labels.**
 - **Goals** (dev 3 of 6 matched from 4 output, F1 0.60). One folded into another, one with non-overlapping
   evidence, one not returned; runs vary by ±1 goal. **Expect F1 0.4–0.6, maybe 1 in the wrong area.**

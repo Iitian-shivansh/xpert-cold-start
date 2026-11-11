@@ -350,3 +350,27 @@
   Help on my labels 0.42 → 0.38 (a loop I labelled leave now goes out done, with no help). Totals unchanged (dev 34.3 / 64, Meera 62.9 / 74).
 - **Why it fails:** 16 dev loops flip to done, 12 of them unlabelled. Both new −1s come from a proof that belongs to a *different* ask: one payment screenshot (M03929) closes four loops at once, including M03730, which I labelled open; and a link sent 27 h later closes M01945, which the dev key has open. The rule can't tell which ask a proof answers. A one-proof-one-loop version (each proof closes only the nearest earlier ask) would be the next thing to try, but it would be a second change, after the freeze.
 - **Decision: not kept.** Code and tests stay, shipped off (`STATUS_PROOF_WINDOW_H = None`), like the other measured-not-kept switches. The final state is the D20 confirmation run: dev 34.3 / 64, Meera 62.9 / 74, help 0.42 on my labels.
+
+## D22 (FAQ 11 Nov): help follows Arjun's own test
+
+- **What the organisers said (11 Nov).** Help on the hidden set is labelled by Arjun himself, with this test: someone else owns it and is handling it → leave, but if ME is waiting and it is overdue (past its due date, or ME has already chased once with no reply) → remind; the spouse's own plans and conversations → leave, while something ME promised the spouse is like any ME promise; ME promised something or must decide, and forgetting costs him → remind, or assist (with a next step, and needs_yes when it would send, pay or book) if the assistant can move it forward itself (find options, draft, book, compare, collect info); personal, emotional or trivial → leave. Both FAQ answers are in plan §1.4.
+- **What changed** (`coldstart/loops/policy.py`, 0 requests, loops and status untouched). The table now reads, first match wins: `personal` → leave; `spouse_own` (new: the owner is ME's spouse, seeded or picked by the circle rules) → leave; `waits_overdue` → remind, now also when ME chased it in the same chat ≥ 12 h after the source (`chase` cues in `loop_status.json`, `HELP_CHASE_MIN_GAP_H`) and the owner has said nothing since; `talk_dated` → remind (D16); `other_owner` → leave; `me_asked` → leave; `assist_cue` → assist; `me_dated` → remind; `me_undated` (new: ME's undated promise or decision) → remind; `model` → leave. `HELP_ACT_ROWS` = `talk_dated`, `waits_overdue`, `assist_cue`, `me_dated`. An assist the rules chose gets a one-line next step when the model gave none, and needs_yes from the `outward` cues as before; remind_at is unchanged.
+- **The guard: Meera's help labels must not get worse.** They are the organisers' own example, and they fit the test exactly. Per row, labelled loops right / wrong / −1, from `py eval/help_labels.py table`:
+
+  | row | says | out | Meera (key loops) | my labels (our loops) | my labels (key loops) |
+  |---|---|---|---|---|---|
+  | spouse_own | leave | | 1: 1 / 0 / 0 | 1: 0 / 1 / 0 | – |
+  | waits_overdue | remind | yes | – | – (fires 3×, none labelled) | – |
+  | talk_dated | remind | yes | – | 1: 1 / 0 / 0 | 2: 2 / 0 / 0 |
+  | other_owner | leave | | 1: 1 / 0 / 0 | 2: 1 / 1 / 0 | – |
+  | me_asked | leave | | – | – | 2: 1 / 1 / 0 |
+  | assist_cue | assist | yes | 1: 1 / 0 / 0 | 3: 1 / 0 / **2** | 6: 3 / 1 / **2** |
+  | me_dated | remind | yes | 2: 2 / 0 / 0 | – | 3: 0 / 2 / **1** |
+  | me_undated | remind | **no** | – | 7: 0 / 1 / **6** | 7: 0 / 2 / **5** |
+  | model | leave | | – | 1: 0 / 1 / 0 | 4: 3 / 1 / 0 |
+
+  On our cached LLM loops, Meera help goes **0.40 → 1.00** (total 62.9 → 68.9 / 74). This is a guard, not evidence: Meera's labels were read while writing the table (D16).
+- **My labels, for information** (they predate the test, so they are not the gate): help 0.42 → **0.29** (win7 0.40 → 0.35), 9 right and **2 −1s**, both from `assist_cue` on loops I had labelled leave (M01810, a deadline that first waits on someone else's answer; M02503, an order ME has to go and see first).
+- **`me_undated` measured, not kept.** It is the test's "ME promised something or must decide" without a date. It never fires on Meera, and on my labels it is 0 right / 6 −1s (help 0.00 with it on). Without a date nothing shows that forgetting costs him, which the test requires, so the row exists but stays off. Turning it on is one line in `config.HELP_ACT_ROWS`.
+- **What it risks.** On dev, 43 of 180 open loops now get assist or remind (was 8). A wrong one costs 1 only when it matches a key loop labelled leave, and dev's matched loops are a minority, but this is the first help setting that acts on more than one row.
+- **The second FAQ answer** (a vague message like "let's talk later" is never a source): the loop prompt `loops-v4` does **not** say it. Its "Not loops" list covers small talk and casual plans settled on the spot, but not a vague promise to talk. I left the prompt alone: any change to it re-sends every chunk (9 requests) and has to be measured like `loops-v5` (D18), and that is outside a 0-request change in the freeze.

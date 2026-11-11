@@ -197,7 +197,7 @@ def _v_loop_cues(path, d):
             (_regexes if lang == "patterns" else _str_list)(path, cat + "." + lang, v)
 
 
-STATUS_CATEGORIES = ("done", "not_yet", "dropped", "defer", "pay_send", "personal", "assist", "outward", "talk")
+STATUS_CATEGORIES = ("done", "not_yet", "dropped", "defer", "pay_send", "personal", "assist", "outward", "talk", "chase")
 
 
 def _v_loop_status(path, d):

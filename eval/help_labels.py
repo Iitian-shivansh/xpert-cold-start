@@ -176,7 +176,8 @@ def cmd_score(args, chats, messages, answers):
     return 0
 
 
-ROWS = ("waits_overdue", "personal", "talk_dated", "other_owner", "me_asked", "assist_cue", "me_dated", "model")
+ROWS = ("personal", "spouse_own", "waits_overdue", "talk_dated", "other_owner", "me_asked", "assist_cue", "me_dated",
+        "me_undated", "model")
 
 
 def gold_through_policy(path, labels=None):

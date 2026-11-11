@@ -129,7 +129,7 @@ class ProofClosure(unittest.TestCase):
         self.assertEqual(self.open_loop(self.ask)["status"], "open")
 
 
-ALL_ROWS = {"waits_overdue", "talk_dated", "assist_cue", "me_dated", "model"}
+ALL_ROWS = {"waits_overdue", "talk_dated", "assist_cue", "me_dated", "me_undated", "model"}
 
 
 class Help(unittest.TestCase):
@@ -175,9 +175,56 @@ class Help(unittest.TestCase):
         self.assertGreater(x["remind_at"], end.isoformat())
 
     def test_undecided_table_needs_the_model_over_twice_as_sure_as_leave(self):
-        self.assertEqual(self.help(title="Approve the bill", help="remind", help_conf=0.7)[0], "remind")
-        self.assertEqual(self.help(title="Approve the bill", help="remind", help_conf=0.6)[0], "leave")
-        self.assertEqual(self.help(title="Approve the bill", help=None)[0], "leave")
+        kw = dict(title="Approve the bill", typ="followup")          # ME's own followup: no other row decides it
+        self.assertEqual(self.help(help="remind", help_conf=0.7, **kw)[0], "remind")
+        self.assertEqual(self.help(help="remind", help_conf=0.6, **kw)[0], "leave")
+        self.assertEqual(self.help(help=None, **kw)[0], "leave")
+
+    def test_mes_undated_promise_or_decision_is_a_reminder_when_the_row_acts(self):
+        for typ in ("commitment", "question"):
+            h, x = self.help(title="Approve the bill", typ=typ)
+            self.assertEqual((h, x["help_row"]), ("remind", "me_undated"))
+
+    def test_waiting_on_someone_chased_without_a_reply_is_a_reminder(self):
+        d = Data()
+        d.chat("C1", ["P1"], group=False)
+        ask = d.add("C1", "ME", "Pls send the revised quote")
+        d.add("C1", "ME", "Any update on the quote?", gap=13 * 3600)        # chased 13 h later, no reply since
+        c = d.corpus()
+        x = decide(c, loop(c, ask, owner="P1", typ="followup", title="Qel sends the revised quote"))
+        self.assertEqual((x["help"], x["help_row"]), ("remind", "waits_overdue"))
+        self.assertIn("chased", x["policy_why"][-1])
+
+    def test_a_chase_the_owner_answered_or_a_second_line_is_not_chased(self):
+        d = Data()
+        d.chat("C1", ["P1"], group=False)
+        ask = d.add("C1", "ME", "Pls send the revised quote")
+        d.add("C1", "ME", "any update?", gap=60)                             # a second line, not a chase
+        d.add("C1", "ME", "Any update on the quote?", gap=13 * 3600)
+        d.add("C1", "P1", "Will send by evening")                            # the owner answered
+        c = d.corpus()
+        x = decide(c, loop(c, ask, owner="P1", typ="followup", title="Qel sends the revised quote"))
+        self.assertEqual((x["help"], x["help_row"]), ("leave", "other_owner"))
+        d = Data()
+        d.chat("C1", ["P1"], group=False)
+        ask = d.add("C1", "ME", "Pls send the revised quote")
+        d.add("C1", "ME", "any update?", gap=60)
+        c = d.corpus()
+        x = decide(c, loop(c, ask, owner="P1", typ="followup", title="Qel sends the revised quote"))
+        self.assertEqual(x["help_row"], "other_owner")
+
+    def test_the_spouses_own_plan_is_left_and_a_promise_to_the_spouse_is_mes(self):
+        d = Data()
+        d.chat("C1", ["P1"], group=False)
+        a = d.add("C1", "P1", "I'll talk to the school about the bus on Friday")
+        b = d.add("C1", "P1", "Can you book the tickets for Goa?")
+        c = build_corpus(d.chats, d.rows, {"circles": {"P1": "spouse"}})
+        x = decide(c, loop(c, a, owner="P1", title="Qel talks to the school about the bus", due="2030-01-10"))
+        self.assertEqual((x["help"], x["help_row"]), ("leave", "spouse_own"))   # before talk_dated
+        x = decide(c, loop(c, b, owner="ME", title="Book the Goa tickets for Qel"))
+        self.assertEqual((x["help"], x["help_row"]), ("assist", "assist_cue"))
+        self.assertTrue(x["needs_yes"])
+        self.assertTrue(x["next_step"])                                         # the rules write one if the model gave none
 
     def test_a_talk_with_a_date_is_a_reminder_whoever_owns_it(self):
         self.assertEqual(self.help(owner="P1", title="Qel discusses the budget with ME", due="2030-01-10")[0], "remind")
@@ -195,7 +242,9 @@ class Help(unittest.TestCase):
         d.chat("C1", ["P1"], group=False)
         m = d.add("C1", "P1", "I find the cook rude, can you take over his salary")
         c = d.corpus()
-        self.assertEqual(decide(c, loop(c, m, title="Take over the cook's salary"))["help"], "leave")
+        x = decide(c, loop(c, m, title="Take over the cook's salary"))
+        self.assertNotEqual(x["help_row"], "assist_cue")
+        self.assertNotEqual(x["help"], "assist")
 
     def test_closed_loops_get_no_help(self):
         self.assertIsNone(decide(self.c, loop(self.c, self.a, status="done", closed=None, owner="P1"))["help"] and None)
@@ -206,7 +255,7 @@ class Help(unittest.TestCase):
 
 
 class ShippedRows(unittest.TestCase):
-    """config.HELP_ACT_ROWS as shipped (D16): leave unless a row is trusted; the model alone never acts."""
+    """config.HELP_ACT_ROWS as shipped (D16, D22): leave unless a row is trusted; the model alone never acts."""
 
     def setUp(self):
         d = Data()
@@ -216,9 +265,17 @@ class ShippedRows(unittest.TestCase):
 
     def test_the_models_action_alone_never_goes_out(self):
         for a in ("assist", "remind"):
-            x = decide(self.c, loop(self.c, self.a, title="Look at the bill", help=a, help_conf=0.99))
+            x = decide(self.c, loop(self.c, self.a, title="Look at the bill", typ="followup", help=a, help_conf=0.99))
             self.assertEqual(x["help"], "leave")
             self.assertEqual((x["help_row"], x["help_would"]), ("model", a))
+
+    def test_d22_rows_as_shipped(self):
+        """FAQ 11 Nov: dated ME promises remind, prep is assist; an undated promise stays leave (me_undated off)."""
+        self.assertEqual(decide(self.c, loop(self.c, self.a, title="Approve the bill", due="2030-01-10"))["help"],
+                         "remind")
+        self.assertEqual(decide(self.c, loop(self.c, self.a, title="Book the hall for the meet"))["help"], "assist")
+        x = decide(self.c, loop(self.c, self.a, title="Approve the bill"))
+        self.assertEqual((x["help"], x["help_row"], x["help_would"]), ("leave", "me_undated", "remind"))
 
     def test_rows_not_listed_give_leave_and_say_so(self):
         with Override(HELP_ACT_ROWS=set()):

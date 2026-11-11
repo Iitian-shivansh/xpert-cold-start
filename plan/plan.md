@@ -69,7 +69,7 @@
 
 ---
 
-### 1.4 Organiser answers (FAQ, 4, 8 and 10 Nov) that change the plan
+### 1.4 Organiser answers (FAQ, 4, 8, 10 and 11 Nov) that change the plan
 
 | Question | Answer | What changes |
 |---|---|---|
@@ -81,6 +81,8 @@
 | Cost scoring (10 Nov) | Every token is priced at the **paid price of the named model**; a `:free` id is priced and run as paid, so free-tier limits never apply. **Full 12 points at ≤ 1/4 of the baseline's $0.038 / 1k messages (≤ $0.0095)**, then a log scale up to 4× the baseline, and cost points are **multiplied by the share of quality points**. | D14's free-tier reason for the paid id no longer holds; we name the paid id because it is what they run anyway. We are under the full-points bar ($0.0069 / 1k on dev, ~$0.003 / 1k at hidden size), so no cost work is needed; quality points also lift the cost score. |
 | Baseline (10 Nov) | The organisers' baseline on dev (/56): circles 4.7, orgs 1.4, chats 6.0, loops found 2.0, closed 3.4, **total 17.5**; **$0.038 / 1k messages, 110 calls, 15.5 min.** | A comparison table in the write-up, our side from the final run: 28.6 / 56 on the same key, $0.0069 / 1k, 9 calls, ~70 s. |
 | Retries (10 Nov) | Runs that fail because of the provider are **rerun up to 3 times**. | Nothing to change: when every call fails our code still exits 0 with a valid rules-only output (D15). Note that such a run looks successful from outside, so the submission note asks them to rerun if the provider failed. |
+| How help is labelled (11 Nov) | **Arjun labels help himself, with a test:** someone else owns it and is handling it → leave, but if ME is waiting and it is overdue (past its due date, or ME already chased once with no reply) → remind. The spouse's own plans / conversations → leave; something ME promised the spouse is like any ME promise. ME promised something or must decide, and forgetting costs him → remind; if the assistant can move it forward itself (find options, draft, book, compare, collect info) → assist, with a next step and needs_yes when it would send / pay / book. Personal, emotional or trivial → leave. | D22: the help table follows the test (new `spouse_own` row, chased-without-reply counts as overdue, `waits_overdue` / `assist_cue` / `me_dated` act). Guard: Meera's help labels must not get worse (0.40 → 1.00); my dev labels predate the test, so they are information only (0.42 → 0.29). ME's undated promises (`me_undated`) stay leave: nothing shows that forgetting costs him, and it is 0 right / 6 −1s on my labels. |
+| Vague messages (11 Nov) | A vague message ("let's talk later") is **never a loop source**. | `loops-v4` does not say this (its not-loops list stops at small talk and casual plans settled on the spot). Not changed in the freeze: a prompt change re-sends every chunk (9 requests) and needs a full re-measure (D22). |
 
 ---
 

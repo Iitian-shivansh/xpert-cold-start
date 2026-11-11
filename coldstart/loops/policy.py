@@ -95,6 +95,42 @@ def _loop_text(c, x):
     return text.fold(x.get("title") or "") + "\n" + (m.low if m and m.text else "")
 
 
+def _spouses(c):
+    """ME's spouse (seeded, or picked by coldstart/circles.py), as a set of person ids; cached on the corpus. The
+    policy runs from several callers that don't carry the circle map, so it works it out from the corpus once."""
+    got = getattr(c, "_policy_spouses", None)
+    if got is None:
+        from .. import circles, contacts
+        d = contacts.build_dossiers(c)
+        dec = circles.build(c, d, contacts.type_groups(c, d))
+        got = {pid for pid, x in dec.items() if x.circle == "spouse"}
+        c._policy_spouses = got
+    return got
+
+
+def _chased_unanswered(c, x, src):
+    """D22: after the source, ME chased it in the same chat ("any update?", "kab tak?") at least
+    HELP_CHASE_MIN_GAP_H hours later, and the owner has sent nothing in that chat since ME's last chase."""
+    gap = config.HELP_CHASE_MIN_GAP_H * 3600
+    last_chase = None
+    for m in c.by_chat.get(src.chat_id, []):
+        if m.ts <= src.ts:
+            continue
+        if m.is_me and m.has_text and m.ts - src.ts >= gap and has("chase", m.low):
+            last_chase = m
+        elif last_chase is not None and m.sender_id == x["owner"]:
+            last_chase = None                       # the owner answered after the chase
+    return last_chase is not None
+
+
+def _next_step(x):
+    """A one-line next step for an assist the rules chose when the model gave none (D22)."""
+    title = " ".join((x.get("title") or "this").split())[:120]
+    if x.get("needs_yes"):
+        return "Find the options and draft it, then ask ME before it goes out: %s" % title
+    return "Collect the details and options for: %s" % title
+
+
 def _remind_at(due_iso, end_ts):
     """due - 1 day at HELP_REMIND_HOUR IST, but never earlier than HELP_REMIND_SOON_H hours after the data ends
     (a due date today, or already past)."""
@@ -152,7 +188,10 @@ def decide(c, x, end_ts):
             why.append("done: the owner sent a photo / document / link within %sh of a pay/send ask (D21)"
                        % config.STATUS_PROOF_WINDOW_H)
 
-    # ---- help: a decision table, leave by default (plan 4.5 g; D16) -----------------------------------
+    # ---- help: a decision table, leave by default (plan 4.5 g; D16, D22) ------------------------------
+    # The rows follow Arjun's own test (FAQ 11 Nov, D22): personal -> leave; the spouse's own plans -> leave;
+    # someone else's loop -> leave, unless ME waits on it and it is overdue or chased without a reply -> remind;
+    # ME's promise or decision -> assist when the assistant can move it itself, otherwise remind.
     # Each row has an id. A row may put out assist / remind only when config.HELP_ACT_ROWS lists it; any other
     # row gives leave. help_row / help_would keep what the row said, for eval/help_labels.py table.
     action = remind_at = row = would = None
@@ -160,10 +199,13 @@ def decide(c, x, end_ts):
         body = _loop_text(c, x)
         overdue = bool(x.get("due")) and x["due"] < datetime.fromtimestamp(end_ts, config.IST).date().isoformat()
         title = text.fold(x.get("title") or "")
-        if x["owner"] != "ME" and x["type"] == "followup" and overdue:
-            row, would, rule = "waits_overdue", "remind", "ME waits on someone, overdue"
-        elif has("personal", body):
+        if has("personal", body):
             row, would, rule = "personal", "leave", "personal"
+        elif x["owner"] != "ME" and x["owner"] in _spouses(c):
+            row, would, rule = "spouse_own", "leave", "the spouse's own plan or conversation"
+        elif x["owner"] != "ME" and x["type"] == "followup" and (overdue or _chased_unanswered(c, x, src)):
+            row, would, rule = "waits_overdue", "remind", ("ME waits on someone, past the due date" if overdue else
+                                                           "ME waits on someone, chased once, no reply")
         elif x.get("due") and has("talk", body):
             row, would, rule = "talk_dated", "remind", "a talk or meeting ME has to be in, with a date"
         elif x["owner"] != "ME":
@@ -174,6 +216,8 @@ def decide(c, x, end_ts):
             row, would, rule = "assist_cue", "assist", "ME owns, private reversible prep"
         elif x.get("due") or x["type"] == "deadline":
             row, would, rule = "me_dated", "remind", "ME owns, only ME can do it, has a date"
+        elif x["type"] in ("commitment", "question"):
+            row, would, rule = "me_undated", "remind", "ME promised it or must decide, no date"
         else:
             # The table is undecided: the model's action counts only when P(action) > ratio x P(leave).
             a, q, r = x.get("help"), x.get("help_conf"), config.HELP_ACT_OVER_LEAVE
@@ -189,6 +233,8 @@ def decide(c, x, end_ts):
             remind_at = _remind_at(x.get("due"), end_ts)
         if action == "assist" and x.get("needs_yes") is None:
             x["needs_yes"] = has("outward", body)
+        if action == "assist" and not x.get("next_step"):
+            x["next_step"] = _next_step(x)
 
     x.update(status=status, closed_by=closer_id if status != "open" else None, help=action, remind_at=remind_at,
              policy_why=why, help_row=row, help_would=would)

@@ -191,10 +191,15 @@ STATUS_DONE_NEEDS_CUE = False      # True: done needs a closure cue or media (pl
 HELP_ACT_OVER_LEAVE = 2.0
 # Rows of the help table (policy.py) that may put out assist / remind; every other row gives leave. All rows on
 # = the S9 table. "model" = the model's own action when the table is undecided. Set in S15 (D16).
-HELP_ACT_ROWS = {"talk_dated"}     # S15 (D16): no assist/remind row is right on both my dev labels and the example.
-                                  # talk_dated (2/2 on dev, never fires on the example) is on by my call: a dated talk
-                                  # I asked for is a fair remind. me_dated / assist_cue are right there but wrong on dev;
-                                  # the model row is -1 six times and never acts.
+HELP_ACT_ROWS = {"talk_dated", "waits_overdue", "assist_cue", "me_dated"}
+                                  # D22 (FAQ 11 Nov): help on the hidden set is labelled by Arjun with a stated test,
+                                  # so the rows that test names act: waiting + overdue / chased -> remind, ME's promise
+                                  # or decision -> assist (prep the assistant can do) or remind when it has a date. The
+                                  # guard is the example's help labels (0.40 -> 1.00); my dev labels predate the test
+                                  # (information). me_undated (no date, so nothing shows forgetting costs him) never
+                                  # fires on the example and is 0 right / 6 -1 on my labels: off. talk_dated stays on
+                                  # from D16. The model row never acts (-1 six times, D16).
+HELP_CHASE_MIN_GAP_H = 12          # D22: ME's nudge counts as a chase only this long after the source (not a 2nd line)
 HELP_REMIND_HOUR = 10              # remind at 10:00 IST the day before the due date ...
 HELP_REMIND_SOON_H = 2             # ... but never earlier than this many hours after the data ends (due today / past)
 

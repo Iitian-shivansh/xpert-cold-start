@@ -9,7 +9,8 @@
     "personal: health, grief, relationships, a child's behaviour: the assistant stays out (help = leave).",
     "assist: private, reversible prep the assistant can do itself (find, compare, shortlist, draft, book options).",
     "outward: the next step sends, pays, books or contacts someone, so it needs ME's yes.",
-    "talk: a conversation or meeting ME has to be in. With a date it is a reminder, whoever the model made the owner."
+    "talk: a conversation or meeting ME has to be in. With a date it is a reminder, whoever the model made the owner (except the spouse: D22).",
+    "chase: ME nudging a waiting ask again ('any update?', 'kab tak'): with no reply from the owner after it, the loop is chased and unanswered (D22)."
   ],
   "done": {
     "en": [
@@ -505,6 +506,51 @@
       "kotha boli",
       "dekha kori",
       "dekha korbo"
+    ],
+    "patterns": []
+  },
+  "chase": {
+    "en": [
+      "any update",
+      "any updates",
+      "update on this",
+      "updates on this",
+      "reminder",
+      "gentle reminder",
+      "just a reminder",
+      "following up",
+      "follow up",
+      "checking in",
+      "just checking",
+      "still waiting",
+      "still pending",
+      "any news",
+      "what happened to",
+      "by when",
+      "when will you",
+      "when can you",
+      "did you send",
+      "have you sent",
+      "waiting for your",
+      "pls send",
+      "please send",
+      "status on"
+    ],
+    "hi": [
+      "kab tak",
+      "kya hua",
+      "kab milega",
+      "kab bhejoge",
+      "kab bhejenge",
+      "abhi tak nahi",
+      "bhejo na",
+      "kuch update"
+    ],
+    "bn": [
+      "ki holo",
+      "kobe pabo",
+      "kobe pathabe",
+      "ekhono pai ni"
     ],
     "patterns": []
   }
