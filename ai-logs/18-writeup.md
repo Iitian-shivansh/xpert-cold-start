@@ -1,7 +1,7 @@
 # 18: writeup
 
 - Session: `6b5b936b-4d3d-42f3-854f-a9cfe3563f24`
-- Time: 2026-11-08T12:15:34.646Z to 2026-11-09T10:03:56.584Z (UTC)
+- Time: 2026-11-08T12:15:34.646Z to 2026-11-10T17:46:25.562Z (UTC)
 - Model: claude-opus-5-5
 - Exported by `tools/export_log.py`: prompts and replies verbatim, tool calls as one line, no tool outputs. Matches against the challenge data are replaced with `[redacted]`.
 
@@ -174,3 +174,82 @@ Your five changes, in order:
 5. **Expect ranges:** "Where it's wrong" now opens by saying the ranges are your estimates between [redacted] and dev, not measured.
 
 The leak scan of the final text is clean.
+
+## User
+
+new FAQ answers (10 Nov), please apply:
+
+cost: every token is priced at the paid price of the named model; a :free id is priced and run as paid, so free-tier limits never apply. full 12 points at ≤ 1/4 of the baseline's $0.038/[redacted] (≤ $0.0095), log scale up to 4×, and cost points are multiplied by the share of quality points. update D14: the "free-tier limits" reason no longer holds; we name the paid id because it's what they run anyway. in WRITEUP's cost section, replace the "why not :free" paragraph with this and say we're under the full-points bar ($0.0069/[redacted] dev, ~$0.003/[redacted] at hidden size).
+baseline: add a short table to WRITEUP comparing us to their baseline on dev (/56): circles 4.7 vs ours, orgs 1.4, chats 6.0, loops found 2.0, closed 3.4, total 17.5; cost $0.038/[redacted], 110 calls, 15.5 min. compute our side from the final run.
+retries: provider failures are rerun up to 3 times; our code still exits 0 with a rules-only output when every call fails. add one line to the write-up's robustness paragraph saying that.
+add all three FAQ answers to plan.md §1.4.
+keep WRITEUP ≤ 2 pages (cut elsewhere if needed). commit, push, give me the full hash.
+
+## Claude
+
+A lot has changed since my last draft (logs up to 20, D19–D21, final freeze), so I'm re-reading the current state first.
+
+- `Bash`: Status, recent commits, memory notes
+- `Bash`: Read current WRITEUP and word count
+- `Bash`: Read final SCORES rows and replay the final dev run
+
+Dedup matches the committed 34.3. Getting the exact raw-view part scores for the /56 comparison:
+
+- `Bash`: Read exact raw part scores from summary
+- `Bash`: Locate D14 paid/free text and plan §1.4
+- `Read`: ai-logs/DECISIONS.md
+- `Read`: plan/plan.md
+- `Edit`: ai-logs/DECISIONS.md
+- `Edit`: plan/plan.md
+- `Edit`: plan/plan.md
+- `Edit`: plan/plan.md
+
+I'd written "down to 0 at 4×" in the plan, which is my reading rather than what the FAQ says. Switching to the FAQ's own wording:
+
+- `Edit`: plan/plan.md
+- `Edit`: WRITEUP.md
+- `Edit`: WRITEUP.md
+- `Edit`: WRITEUP.md
+- `Edit`: WRITEUP.md
+- `Edit`: WRITEUP.md
+- `Bash`: Recount words after edits
+
+The prose went up slightly (1,294 → 1,311 words), and there's now a third table, so I need to cut about 120 more words to stay within two pages. Re-reading to choose the cuts:
+
+- `Read`: WRITEUP.md
+
+Making the cuts: the key-provenance paragraph, robustness, the with/without paragraph, cost wording and one circles aside. The meaning of your provenance wording stays as it is.
+
+- `Edit`: WRITEUP.md
+- `Edit`: WRITEUP.md
+- `Edit`: WRITEUP.md
+- `Edit`: WRITEUP.md
+- `Edit`: WRITEUP.md
+- `Bash`: Recount and show diff stat
+
+The write-up is now 112 lines against 115 in the version you submitted, with the extra table included, so it should still fit two pages. Running a leak scan on the changed files, then committing:
+
+- `Bash`: Leak scan write-up and diffs
+- `Bash`: Commit FAQ updates, push, print full hash
+- `Bash`: Record the new commit in memory
+
+All three FAQ answers are applied, committed and pushed. Full hash: **`8584a21f056aaa0ce5a84cb83489ec0ef5c6d2b1`**
+
+- **Cost:** in [WRITEUP.md](WRITEUP.md), the "why not `:free`" paragraph is gone. It now says every token is priced at the paid price and a `:free` id is run as paid, so we name the paid id because that's what they run. It also says we're under the full-points bar of $0.0095/[redacted]: $0.0069 on dev and about $0.003 at hidden size.
+- **D14:** I added a dated "Update (FAQ, 10 Nov)" bullet saying the free-tier reason no longer holds. I left the original reasoning above it unchanged, so the record still shows why we chose the paid id at the time.
+- **Baseline table:** our side is from the final run, replayed from cache at 0 requests. It reproduces the committed 34.3/64.
+
+  | | circles | orgs | chats | loops found | loops closed | total /56 | $/[redacted] | calls | time |
+  |---|---|---|---|---|---|---|---|---|---|
+  | baseline | 4.7 | 1.4 | 6.0 | 2.0 | 3.4 | 17.5 | $0.038 | 110 | 15.5 min |
+  | ours | 9.7 | 3.8 | 7.3 | 3.3 | 4.5 | **28.6** | $0.0069 | 9 | ~70 s |
+
+- **Retries:** the robustness paragraph now says the organisers rerun provider failures up to 3 times, and that even when every call fails our code exits 0 with the rules-only output.
+- **plan.md §1.4:** three new rows for cost, baseline and retries, and the heading now includes 10 Nov.
+- **Length:** 112 lines, against 115 in the version you submitted, including the new table. I made room by tightening the key paragraph, robustness, the with/without paragraph and the cost wording. I haven't checked how it renders.
+
+Things to check:
+- **Which key the 28.6 uses:** it's on the dev key as given, which I assume is what the baseline was scored on. On the deduped key we'd be 29.5.
+- **Where ~70 s comes from:** the final run was mostly cached, so its time means nothing. ~70 s is the last fully fresh 9-request run (D15, same model, `loops-v3`).
+- **Retries may not trigger for us:** a run where every call fails exits 0 with a valid file, so it looks successful from outside and may not be rerun. Your submission note asking them to rerun covers this; keep it when you resubmit.
+- **Resubmit:** the latest submission counts, so it needs this new hash.
