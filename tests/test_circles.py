@@ -122,7 +122,7 @@ class Staff(unittest.TestCase):
     def test_kitchen_and_gas_words(self):
         # D20: asking what to cook and saying the cylinder is running out is household staff talk
         m = Msgs().add("D1", "A1", "aaj dinner mein kya banana hai").add("D1", "A1", "naya cylinder book kar dena")
-        out, _ = decide([dm("D1", "A1", "Kamla")], m.rows)
+        out, _ = decide([dm("D1", "A1", "Meenal")], m.rows)
         self.assertEqual((out["A1"].circle, out["A1"].rule), ("staff", "staff"))
 
     def test_looks_after_known_child(self):
