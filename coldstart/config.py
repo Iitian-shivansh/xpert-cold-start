@@ -197,7 +197,7 @@ HELP_ACT_ROWS = {"talk_dated", "waits_overdue", "assist_cue", "me_dated"}
                                   # or decision -> assist (prep the assistant can do) or remind when it has a date. The
                                   # guard is the example's help labels (0.40 -> 1.00); my dev labels predate the test
                                   # (information). me_undated (no date, so nothing shows forgetting costs him) never
-                                  # fires on the example and is 0 right / 6 -1 on my labels: off. talk_dated stays on
+                                  # fires on the example and is 1 right / 4 -1 on my re-judged labels: off. talk_dated stays on
                                   # from D16. The model row never acts (-1 six times, D16).
 HELP_CHASE_MIN_GAP_H = 12          # D22: ME's nudge counts as a chase only this long after the source (not a 2nd line)
 HELP_REMIND_HOUR = 10              # remind at 10:00 IST the day before the due date ...

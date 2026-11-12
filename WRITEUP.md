@@ -54,7 +54,7 @@ call fails, our code still exits 0 with the rules-only output below.
 
 | | dev /64 | dev 7-day /64 | dev loops found / closed | goals (my labels) | help (my labels) | my loops found / closed | Meera loops found / closed |
 |---|---|---|---|---|---|---|---|
-| LLM | **34.3** | 33.1 | 0.24 / 0.38 | 0.60 | 0.29 | **0.57** / 0.35 | **0.86 / 0.90** |
+| LLM | **34.3** | 33.1 | 0.24 / 0.38 | 0.60 | 0.21 | **0.57** / 0.35 | **0.86 / 0.90** |
 | rules only = all calls failed | 32.6 | 33.6 | 0.18 / 0.35 | 0.55 | 0.50 | 0.47 / 0.42 | 0.55 / 0.40 |
 
 On dev the two are within noise (±4 matched loops between runs), and rules-only is ahead on the 7-day view,
@@ -104,13 +104,15 @@ my estimates, not measured.
   dev's 24 misses have an unmatched loop of ours within 3 lines (one miss plus one extra); Meera's only miss
   is this. *Missed outright:* 5 of 24, in chats where we output nothing. *Extra loops:* dev 219 of 258, half
   in chats with no key loop; Meera 2 of 11. Dev's key labels fewer loops, so dev precision is pessimistic.
+  *Vague sources:* the loop prompt doesn't forbid them, so a few loops may point at "let's talk later"
+  instead of the concrete message (FAQ 11 Nov; not changed before the deadline).
   **Expect recall 0.7–0.85, precision 0.4–0.6.**
 - **Loops closed.** Done is under-called on purpose. Dev: 11 of 22 done loops left open (0 points), 2 of 17
   open loops called done (−1 each). Meera 9/9. **Expect ~40% of done loops left open, 10–20% of open loops
   closed wrongly.**
-- **Help** (0.29 on my labels; Meera 1.00, the guard, not a test). The rules act on 43 of dev's 180 open
-  loops. On my labels, made before the FAQ test, it gets 2 of 12 assist / remind and 2 −1s, both assists on
-  tasks I'd leave. ME's undated promises stay leave (0 right / 6 −1s there if reminded). **Expect most
+- **Help** (0.21 on my labels; Meera 1.00, the guard, not a test). The rules act on 43 of dev's 180 open
+  loops. On my labels (6 re-judged under the FAQ test) it gets 2 of 14 assist / remind and 2 −1s, both
+  assists on tasks I'd leave. ME's undated promises stay leave (1 right / 4 −1s there if reminded). **Expect most
   assists and undated reminds missed, dated reminds mostly right, and 1–2 wrong assists per 10 labels.**
 - **Goals** (dev 3 of 6 matched from 4 output, F1 0.60). One folded into another, one with non-overlapping
   evidence, one not returned; runs vary by ±1 goal. **Expect F1 0.4–0.6, maybe 1 in the wrong area.**
