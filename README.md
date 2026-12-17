@@ -1,106 +1,111 @@
-# Cold Start: starter kit
+# Personal-Context Extraction from Chat History
 
-The challenge is on https://goals.xpert.chat/w/intern. Read it first. This kit gets you running
-before the real data arrives.
+My entry to the **Xpert Lab Cold Start Challenge** (Nov 2026). The task: an AI assistant meets a new
+user, Arjun, with nothing but his WhatsApp history. From that history alone, work out who the people
+around him are, which organisations and chats belong together, what his goals are, and which tasks
+are still open: who owns each one, whether it is done, and where the assistant should step in.
+The output is one JSON file, scored by the organisers' checker.
 
-## What's here
+The full brief, input format and scoring rules are in [CHALLENGE.md](CHALLENGE.md) (the organisers'
+starter-kit README). My write-up for the judges is [WRITEUP.md](WRITEUP.md).
 
-| File | What it is |
+## Results
+
+On the dev set (4,502 messages, two weeks, with answers), against the organisers' baseline:
+
+| | score /56 | $ per 1k messages | LLM calls | time |
+|---|---|---|---|---|
+| organisers' baseline (gpt-oss-120b) | 17.5 | $0.038 | 110 | 15.5 min |
+| **this pipeline** (Nemotron 3.5 Super-VL) | **28.6** | **$0.0069** | **9** | **~70 s** |
+
+- **Cost:** 5.5× cheaper than the baseline and under the full-points bar ($0.0095 per 1k).
+- **A fairer test for open tasks:** dev's task answers come from the organisers' own system, so I
+  also scored the public example, Meera, which my prompt no longer uses as its example. With the LLM, tasks
+  found / closed right are **0.86 / 0.90**. With rules only, they are 0.55 / 0.40. That gap is why the
+  LLM stayed in.
+- The entry was scored on a hidden six-week set; I have no score for it, so none is claimed here.
+
+## How it works
+
+The design is rules first. The LLM does only the one job rules do badly, and everything it returns is checked.
+
+1. **Rules for the basics.** Contacts, circles (family, staff, colleague, vendor, …), organisations
+   and chat ties come from ordered rules, and each decision stores its reason. Dates are read in
+   English, Hinglish and romanised Bengali.
+2. **Pick likely tasks, then ask the LLM.** From the last 14 days, messages that look like a
+   request, promise, deadline or payment are sent with 4–8 messages around them, in ~9k-token
+   requests (8 on dev). The model only finds tasks in those lines.
+3. **Check every answer.** The message ids must be ones the model was shown, and owners must be in
+   the chat. A chunk whose reply fails these checks falls back to rules.
+4. **Status and help by fixed rules, derived from the scoring maths.** Saying "done" pays only when
+   it is right more than 2/3 of the time, so "done" needs a closing message and confidence above 2/3.
+   A wrong "assist" or "remind" costs a point, so help is "leave" unless a tested rule says otherwise.
+5. **Goals in one request,** over rule-built clusters, capped at 6.
+
+## Reliability
+
+- **Fallback:** if every LLM call fails, the output is still valid and scores 32.6/64 on dev, against
+  34.3 with the LLM (the /64 totals include my own goal labels).
+- **No overfitting to names:** with every name and id in dev changed (`eval/permute.py`), the
+  rules-only output is identical.
+- **Deterministic:** cached runs are byte-identical across hash seeds and shuffled input
+  (`eval/determinism.py`).
+- **Failure injection:** a fake endpoint in 13 failure modes (hang, 500, 429, quota, cut replies,
+  made-up ids, …) always gives valid output and exit 0 (`eval/inject.py`).
+- **Run limits:** every call has a hard wall-clock cap, so the run ends inside the 30-minute limit even when the API hangs.
+- **Setup:** Python 3.9 standard library only, nothing to install, tested from a fresh clone in Docker.
+- **Tests:** 302.
+
+## How I measured
+
+- `eval/evaluate.py` scores any run with the organisers' own checker. An LLM cache means
+  re-scoring a rule change costs 0 requests.
+- I hand-labelled 26 tasks, 24 help decisions and 6 goals on dev, without suggestions from the AI.
+- **The rule for every change:** keep it only if it adds no new errors on my labels or on the
+  example. Changes measured and **not** kept include a better-scoring prompt that added one new error
+  (D18), a proof-of-payment closing rule (D21) and an undated-promise reminder rule (D22). Each one
+  is recorded in [ai-logs/DECISIONS.md](ai-logs/DECISIONS.md).
+
+## Known limits
+
+- **Wrong message:** the most common miss is picking the wrong message when one request spans
+  several. That's 11 of dev's 24 missed tasks.
+- **Help is weak:** 0.21 on my labels, below the 0.50 an always-"leave" answer gets. It follows
+  the test the organisers stated for help (FAQ, 11 Nov) rather than being tuned to my labels; see [WRITEUP.md](WRITEUP.md).
+- **Thin evidence:** people with little to read default to "friend", and parent, sibling and
+  relative get mixed up.
+
+## Run it
+
+```bash
+./run.sh example out.json            # the one command the organisers run
+python3 check.py example out.json    # score it (example/ has answers)
+python3 -m unittest discover -s tests -t .
+```
+
+The LLM settings come from `LLM_BASE_URL`, `LLM_API_KEY` and `LLM_MODEL`, for any OpenAI-compatible
+API. Without them, the pipeline runs rules-only and still writes a valid output.
+
+## Repo layout
+
+| Path | What it is |
 |---|---|
-| `run.sh` | The one command we run: `./run.sh <input_dir> <output.json>`. It must finish in 30 minutes |
-| `solution.py` | A naive starting point that writes a valid output. It scores badly on purpose. Replace it |
-| `llm.py` | A tiny client for any OpenAI-compatible API. It logs token use to `usage.jsonl` |
-| `schema.json` | The exact shape of `output.json` |
-| `check.py` | Checks your output's shape, and scores it if the folder has answers |
-| `example/` | A tiny made-up person, Meera: 6 chats, 29 messages, with the answers |
-| `WRITEUP.md` | The template for your write-up |
-| `ai-logs/` | Where your AI session transcripts go |
+| `coldstart/` | The pipeline: `contacts`, `circles`, `orgs`, `loops/` (candidates, chunks, extract, verify, policy, fallback), `goals/`, `lexicons/` (cue words), `prompts/` |
+| `eval/` | Scoring, hand-label tools, cache-only rule lab, permutation, determinism, failure injection, cost and runtime simulation |
+| `tests/` | 302 unit tests on synthetic data and the public example |
+| `tools/` | Session-log exporter with redaction, synthetic six-week input builder |
+| `ai-logs/` | My 20 Claude Code sessions, plus [SCORES.md](ai-logs/SCORES.md) and [DECISIONS.md](ai-logs/DECISIONS.md) |
+| `plan/plan.md` | The design plan and the organisers' FAQ answers |
+| `WRITEUP.md` | The write-up submitted with the entry |
+| `CHALLENGE.md` | The organisers' starter-kit README |
 
-Python 3.9 or later. Nothing to install. You can write your solution in any language, as long as
-`run.sh` runs it on a clean Linux machine.
+## Working with AI
 
-## Try it now
+I built this with Claude Code over 20 sessions. Each one is exported in [ai-logs/](ai-logs/), with an
+index row in my own words saying what I asked for, what the AI found by itself, and what I changed
+or rejected. Message text from the challenge data is redacted.
 
-```bash
-./run.sh example out.json
-python3 check.py example out.json
-```
+## Data and credits
 
-The checker prints the score for each part. The naive solution gets the chats right and little
-else. That's your starting line.
-
-## When the real data arrives
-
-Download it from the challenge page and unzip it inside this folder. It makes `data/dev/` (already in `.gitignore`):
-
-```bash
-./run.sh data/dev out.json
-python3 check.py data/dev out.json
-```
-
-`data/dev` is the first two weeks with their answers. We run your code on the six weeks after, which
-you never see, with every name changed again. Open loops are scored on its last two weeks.
-
-## The input
-
-```
-chats.jsonl      chat_id, name, is_group, participants (person ids; Arjun is "ME")
-messages.jsonl   id, chat_id, sender_id, sender_name, ts (unix seconds), kind, body, quoted_id
-seed.json        what the person told us at signup: some circles, some organisation names, a goal
-answers/         dev set only: answers.json
-```
-
-`kind` is `text`, `voice_transcript`, `image_caption` or `document`. `quoted_id` is the message
-being replied to, or null.
-
-## The output
-
-See `schema.json`, and the challenge page for what each part means. In short:
-
-```json
-{
-  "people":        [{"id": "P03", "circle": "staff", "links": [{"organisation": "home", "link": "supports"}], "looks_after": ["P04"]}],
-  "organisations": [{"id": "home", "name": "Home", "type": "residence", "side": "home", "role": "owner"}],
-  "chats":         [{"chat_id": "C03", "organisation": "home"}, {"chat_id": "C01", "person": "P01"}],
-  "goals":         [{"title": "Run the half marathon in January", "area": "health", "type": "milestone", "horizon": "3mo", "evidence": ["M026"]}],
-  "open_loops":    [{"title": "Decide whether to take Zest", "type": "question", "owner": "ME", "chat_id": "C04",
-                     "source_msg": "M016", "due": "2026-10-26", "status": "open", "closed_by": null,
-                     "help": {"action": "remind", "remind_at": "2026-10-25T10:00:00+05:30"}}]
-}
-```
-
-## How the checker scores
-
-The same rules we use on the hidden set. They cover 74 of the 100 points.
-
-- **Circles (12):** share of people with the right circle. People whose circle is in `seed.json`
-  don't count.
-- **Organisations (8):** we pair your organisations with ours by overlap of the chats and people
-  attached to each. Extra or missing organisations lower the score.
-- **Chats (8):** share of chats tied to the right person, or to your organisation paired with ours.
-- **Goals (8):** a goal matches ours when the area is the same and at least one evidence message
-  is shared. The score balances how many of yours are right with how many of ours you found. The
-  goal in `seed.json` doesn't count.
-- **Open loops found (14):** a loop matches ours when your `source_msg` is one of the messages we
-  accept for it. The score balances how many of yours are real with how many of ours you found.
-- **Open loops closed right (14):** for each loop you found, the right status counts 1. Calling a
-  loop done or dropped when it's still open costs 1. Divided by all of our loops.
-- **Where to help (10):** for each open loop we labelled, the right action counts 1. Saying
-  `assist` or `remind` where we said `leave` costs 1.
-
-Cost (12), the write-up (7) and runs with one command (7) are scored by us.
-
-## The answers format
-
-`answers/answers.json` has the same shape as your output, with three differences in `open_loops`
-(and, on the hidden set, a `loops_scored_from` time: loops raised before it are not scored):
-`source_msgs` lists every message we accept as the source, `closing_msgs` lists the messages that
-show it closed, and `help` is just the action, with a `why`.
-
-## Cost
-
-The hidden set is about 15,000 messages, so plan for that size: batch your calls.
-
-Use any model with an OpenAI-compatible API. Read `LLM_BASE_URL`, `LLM_API_KEY` and `LLM_MODEL`
-from the environment. When we score, we set them to our own key and the model you named, and count
-every token. `llm.py` does this for you and logs what each call used.
+The challenge data is not in this repo (it is gitignored). `run.sh`, `llm.py`, `check.py`,
+`schema.json` and `example/` (a made-up person, Meera) come from the organisers' starter kit.
